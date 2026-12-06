@@ -252,13 +252,7 @@ export const ShowroomSection: React.FC<ShowroomSectionProps> = ({
             {currentProduct.description}
           </p>
 
-          {currentProduct.price && currentProduct.price > 0 && (
-            <div className="mt-1">
-              <span className="text-xs sm:text-sm font-bold text-[#245E35] font-sans-clean">
-                {formatNumber(currentProduct.price)} {t("site.toman")}
-              </span>
-            </div>
-          )}
+          {currentProduct.ingredients?.length > 0 && <p className="text-xs sm:text-sm text-[#4B5E52] mt-2 max-h-20 overflow-y-auto">{currentProduct.ingredients.join(' · ')}</p>}
         </div>
 
         {/* 3-Card Carousel Track */}
@@ -275,14 +269,14 @@ export const ShowroomSection: React.FC<ShowroomSectionProps> = ({
           {prevProduct && totalProducts > 1 && (
             <div
               onClick={handlePrev}
-              className="absolute left-1/2 top-1/2 h-[72%] sm:h-[78%] aspect-square max-w-[340px] max-h-[340px] rounded-2xl sm:rounded-3xl bg-white border border-[#E7DFCF] p-2 sm:p-3 shadow-md opacity-45 hover:opacity-85 transition-all duration-300 cursor-pointer flex flex-col items-center justify-center z-10 overflow-hidden"
+              className="absolute left-1/2 top-1/2 h-[72%] sm:h-[78%] aspect-square max-w-[340px] max-h-[340px] opacity-45 hover:opacity-85 transition-all duration-300 cursor-pointer flex flex-col items-center justify-center z-10 overflow-hidden"
               title={`Previous: ${prevProduct.name}`}
               style={{
                 transform: `translate(calc(-50% - 66% + ${isDragging ? dragOffset * 0.35 : 0}px), -50%) scale(0.82)`,
                 transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease'
               }}
             >
-              <div className="w-full h-full rounded-xl sm:rounded-2xl overflow-hidden bg-[#FBF8F1] flex items-center justify-center">
+              <div className="w-full h-full flex items-center justify-center">
                 <ProductImage product={prevProduct} size="normal" />
               </div>
               <div className="mt-1 text-center font-display text-[11px] sm:text-xs text-[#786E61] truncate w-full px-1">
@@ -293,13 +287,13 @@ export const ShowroomSection: React.FC<ShowroomSectionProps> = ({
 
           {/* Current Active Product (Center) */}
           <div
-            className="absolute left-1/2 top-1/2 h-[88%] sm:h-[94%] aspect-square max-w-[440px] max-h-[440px] rounded-3xl sm:rounded-4xl bg-white border-2 sm:border-4 border-white p-2.5 sm:p-4 shadow-xl sm:shadow-2xl z-20 flex flex-col items-center justify-center group overflow-hidden"
+            className="absolute left-1/2 top-1/2 h-[88%] sm:h-[94%] aspect-square max-w-[440px] max-h-[440px] z-20 flex flex-col items-center justify-center group overflow-hidden"
             style={{
               transform: `translate(calc(-50% + ${isDragging ? dragOffset : 0}px), -50%) scale(1)`,
               transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)'
             }}
           >
-            <div className="w-full h-full rounded-2xl sm:rounded-3xl overflow-hidden bg-[#FAF6EE] shadow-inner flex items-center justify-center relative">
+            <div className="w-full h-full flex items-center justify-center relative">
               <ProductImage product={currentProduct} size="large" className="transition-transform duration-500 group-hover:scale-105" />
             </div>
           </div>
@@ -308,14 +302,14 @@ export const ShowroomSection: React.FC<ShowroomSectionProps> = ({
           {nextProduct && totalProducts > 1 && (
             <div
               onClick={handleNext}
-              className="absolute left-1/2 top-1/2 h-[72%] sm:h-[78%] aspect-square max-w-[340px] max-h-[340px] rounded-2xl sm:rounded-3xl bg-white border border-[#E7DFCF] p-2 sm:p-3 shadow-md opacity-45 hover:opacity-85 transition-all duration-300 cursor-pointer flex flex-col items-center justify-center z-10 overflow-hidden"
+              className="absolute left-1/2 top-1/2 h-[72%] sm:h-[78%] aspect-square max-w-[340px] max-h-[340px] opacity-45 hover:opacity-85 transition-all duration-300 cursor-pointer flex flex-col items-center justify-center z-10 overflow-hidden"
               title={`Next: ${nextProduct.name}`}
               style={{
                 transform: `translate(calc(-50% + 66% + ${isDragging ? dragOffset * 0.35 : 0}px), -50%) scale(0.82)`,
                 transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease'
               }}
             >
-              <div className="w-full h-full rounded-xl sm:rounded-2xl overflow-hidden bg-[#FBF8F1] flex items-center justify-center">
+              <div className="w-full h-full flex items-center justify-center">
                 <ProductImage product={nextProduct} size="normal" />
               </div>
               <div className="mt-1 text-center font-display text-[11px] sm:text-xs text-[#786E61] truncate w-full px-1">

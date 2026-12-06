@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import {FooterLanguageSelector} from './SiteNavigation';
+import { getShared, subscribeShared, createLead } from '../services/sharedData';
+import React, { useState, useEffect } from 'react';
 import {
   Phone,
   Send,
@@ -28,12 +30,15 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
   onNavigateToAdmin
 }) => {
   const { t, isRtl } = useLanguage();
+  const [socials,setSocials] = useState<Record<string,string>>(()=>getShared('socials') || {});
+  useEffect(()=>subscribeShared(()=>setSocials(getShared('socials') || {})),[]);
+  const [submissionId,setSubmissionId]=useState(()=>`JM-${crypto.randomUUID()}`);
   const [mobileNumber, setMobileNumber] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedLead, setSubmittedLead] = useState<LeadSubmission | null>(null);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const cleanNum = mobileNumber.replace(/\D/g, '');
@@ -45,9 +50,8 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
     setIsSubmitting(true);
     setError('');
 
-    const randomId = Math.floor(1000 + Math.random() * 9000);
     const newLead: LeadSubmission = {
-      id: `JM-${new Date().getFullYear()}-${randomId}`,
+      id: submissionId,
       mobile: mobileNumber.trim(),
       countryCode: '',
       fullName: 'Direct Member',
@@ -59,24 +63,16 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
     };
 
     try {
-      const stored = localStorage.getItem('jaarmo_leads');
-      const list: LeadSubmission[] = stored ? JSON.parse(stored) : [];
-      list.unshift(newLead);
-      localStorage.setItem('jaarmo_leads', JSON.stringify(list));
-    } catch (e) {
-      console.warn('LocalStorage error:', e);
-    }
-
-    onLeadSaved(newLead);
-
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmittedLead(newLead);
-    }, 350);
+      const saved=await createLead(newLead);
+      onLeadSaved(saved);
+      setSubmittedLead(saved);
+    } catch { setError(t('storage.saveFailed')); }
+    finally { setIsSubmitting(false); }
   };
 
   const handleReset = () => {
     setSubmittedLead(null);
+    setSubmissionId(`JM-${crypto.randomUUID()}`);
     setMobileNumber('');
     setError('');
   };
@@ -216,66 +212,12 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
             </a>
           </div>
 
-          {/* Center: Social Media Links */}
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-[#A39785] mr-0.5 hidden md:inline">{t("site.footerFollowUs")}</span>
-
-            {/* Instagram */}
-            <a
-              href="https://instagram.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Instagram"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-[#EFE7D8] border border-[#DDD3C2] text-[#4A3F32] hover:text-[#E1306C] flex items-center justify-center transition-all hover:scale-105 shadow-2xs"
-            >
-              <Instagram className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </a>
-
-            {/* Telegram */}
-            <a
-              href="https://telegram.org"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Telegram"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-[#EFE7D8] border border-[#DDD3C2] text-[#4A3F32] hover:text-[#229ED9] flex items-center justify-center transition-all hover:scale-105 shadow-2xs"
-            >
-              <TelegramIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </a>
-
-            {/* WhatsApp */}
-            <a
-              href="https://whatsapp.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="WhatsApp"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-[#EFE7D8] border border-[#DDD3C2] text-[#4A3F32] hover:text-[#25D366] flex items-center justify-center transition-all hover:scale-105 shadow-2xs"
-            >
-              <MessageCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </a>
-
-            {/* LinkedIn */}
-            <a
-              href="https://linkedin.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="LinkedIn"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-[#EFE7D8] border border-[#DDD3C2] text-[#4A3F32] hover:text-[#0077B5] flex items-center justify-center transition-all hover:scale-105 shadow-2xs"
-            >
-              <Linkedin className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </a>
-
-            {/* X / Twitter */}
-            <a
-              href="https://x.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="X (Twitter)"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white hover:bg-[#EFE7D8] border border-[#DDD3C2] text-[#4A3F32] hover:text-black flex items-center justify-center transition-all hover:scale-105 shadow-2xs"
-            >
-              <Share2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            </a>
+            {Object.entries(socials).some(([,url])=>url) && <span className="text-[10px] hidden md:inline">{t('site.footerFollowUs')}</span>}
+            {([['instagram','Instagram',Instagram],['telegram','Telegram',TelegramIcon],['whatsapp','WhatsApp',MessageCircle],['linkedin','LinkedIn',Linkedin],['x','X (Twitter)',Share2]] as const).map(([key,label,Icon])=>socials[key] && <a key={key} href={socials[key]} target="_blank" rel="noopener noreferrer" aria-label={label} className="w-8 h-8 rounded-full bg-white border border-[#DDD3C2] flex items-center justify-center"><Icon className="w-4 h-4" /></a>)}
           </div>
 
+          <FooterLanguageSelector/>
           {/* Right: Discreet Admin Access */}
           <div className="flex items-center gap-1">
             <button

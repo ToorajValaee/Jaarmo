@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { getShared, subscribeShared } from '../services/sharedData';
 
 interface BrandLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'xl';
@@ -13,18 +14,19 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   className = '',
   variant = 'dark'
 }) => {
-  // Primary candidate paths from repository files
-  const candidatePaths = [
-    '/images/logo.png',
-    '/images/logo.webp',
-    '/images/logo.jpg',
-    '/images/logo.jpeg',
-    '/images/logo.svg',
-
-  ].filter(Boolean) as string[];
-
+  const [customLogo, setCustomLogo] = useState(() => getShared<{ logoUrl?: string }>('appearance')?.logoUrl || '');
   const [imgSrcIndex, setImgSrcIndex] = useState(0);
   const [allFailed, setAllFailed] = useState(false);
+  useEffect(() => subscribeShared(() => {
+    setCustomLogo(getShared<{ logoUrl?: string }>('appearance')?.logoUrl || '');
+    setImgSrcIndex(0);
+    setAllFailed(false);
+  }), []);
+
+  const candidatePaths = [
+    ...(customLogo ? [customLogo] : []),
+    '/images/logo.png', '/images/logo.webp', '/images/logo.jpg', '/images/logo.jpeg', '/images/logo.svg',
+  ];
 
   const handleImageError = () => {
     if (imgSrcIndex < candidatePaths.length - 1) {

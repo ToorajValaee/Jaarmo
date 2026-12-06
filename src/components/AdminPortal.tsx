@@ -1,3 +1,9 @@
+import {GalleryManager} from './GalleryManager';
+import { CommerceAdmin } from './CommerceAdmin';
+import { resolveRoute, type AdminTab } from '../services/routes';
+import { AppearanceManager } from './AppearanceManager';
+import { BrandLogo } from './BrandLogo';
+import { uploadImage, hasLegacyData, importLegacyData } from '../services/sharedData';
 import { orderFilters, orderFilterValue } from '../services/orderFilters';
 import { LanguageManager } from './LanguageManager';
 import { LocalizedEditor } from './LocalizedEditor';
@@ -15,17 +21,14 @@ import {
   LogOut,
   Copy,
   Check,
-  Sparkles,
   Plus,
   ShoppingBag,
-  Layers,
   Edit2,
   Tag,
   MapPin,
   MessageSquare,
   Upload,
-  Image as ImageIcon,
-  Package
+  Image as ImageIcon
 } from 'lucide-react';
 import { useLanguage } from '../language/translations';
 import { CatalogManager } from '../services/catalogManager';
@@ -35,8 +38,8 @@ import type { IngredientDefinition, JarDefinition } from '../types/builder';
 interface AdminPortalProps {
   leads: LeadSubmission[];
   onBackToSite: () => void;
-  onDeleteLead: (leadId: string) => void;
-  onAddManualLead: (lead: LeadSubmission) => void;
+  onDeleteLead: (leadId: string) => Promise<void> | void;
+  onAddManualLead: (lead: LeadSubmission) => Promise<void> | void;
 }
 
 export const AdminPortal: React.FC<AdminPortalProps> = ({
@@ -52,19 +55,50 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [productLocale, setProductLocale] = useState<LocalizedRecord>(emptyLocale);
   const [nutLocale, setNutLocale] = useState<LocalizedRecord>(emptyLocale);
   const [jarLocale, setJarLocale] = useState<LocalizedRecord>(emptyLocale);
+  const [imagePending,setImagePending] = useState(0);
   const [catalogError, setCatalogError] = useState('');
 
   // Authentication State
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    return sessionStorage.getItem('jaarmo_admin_auth') === 'true';
-  });
-
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [loginPending, setLoginPending] = useState(false);
+  const [showAccount, setShowAccount] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newUsername, setNewUsername] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [accountMessage, setAccountMessage] = useState('');
+  const [importPending, setImportPending] = useState(false);
+  const [importMessage, setImportMessage] = useState('');
+  const [accountPending, setAccountPending] = useState(false);
 
+  useEffect(() => {
+    let disposed = false;
+    const check = () => fetch('/api/auth/session', { credentials: 'same-origin', cache: 'no-store' })
+      .then(response => { if (!disposed) setIsAuthenticated(response.ok); })
+      .catch(() => { if (!disposed) setIsAuthenticated(false); });
+    check();
+    const timer = window.setInterval(check, 60000);
+    window.addEventListener('focus', check);
+    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener('focus', check); };
+  }, []);
   // Admin Active Tab: 'orders' | 'products' | 'nuts' | 'jars' | 'leads' | 'languages'
-  const [activeTab, setActiveTab] = useState<'orders' | 'products' | 'nuts' | 'jars' | 'leads' | 'languages'>('orders');
+  const readTab = (): AdminTab => window.location
+    ? resolveRoute(window.location.pathname, window.location.hash).split('/')[2] as AdminTab || 'dashboard'
+    : 'dashboard';
+  const [activeTab, updateTab] = useState<AdminTab>(readTab);
+  const setActiveTab = (tab: AdminTab) => {
+    window.history.pushState({}, '', '/admin/' + tab);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+  useEffect(() => {
+    const sync = () => updateTab(readTab());
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+    return () => { window.removeEventListener('popstate', sync); window.removeEventListener('hashchange', sync); };
+  }, []);
+
 
   // Leads & Orders filters
   const [filterCollection, setFilterCollection] = useState<string>('all');
@@ -113,10 +147,6 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   // Selected Order Drawer / Modal for Inspection
 
-  // Read admin credentials from env
-  const ENV_ADMIN_USERNAME = (import.meta.env?.VITE_ADMIN_USERNAME || 'admin').trim();
-  const ENV_ADMIN_PASSWORD = (import.meta.env?.VITE_ADMIN_PASSWORD || 'admin').trim();
-
   // Synchronize catalog updates
   useEffect(() => {
     return CatalogManager.subscribe(() => {
@@ -127,38 +157,62 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     });
   }, []);
 
-  // Handle Login
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const storedPass = localStorage.getItem('jaarmo_admin_custom_pwd');
-    const cleanUser = username.trim().toLowerCase();
-    const cleanPass = password.trim();
-
-    const expectedUser = ENV_ADMIN_USERNAME.toLowerCase();
-    const isUserValid = cleanUser === expectedUser || cleanUser === 'admin';
-    const isPassValid =
-      cleanPass === ENV_ADMIN_PASSWORD ||
-      (storedPass && cleanPass === storedPass) ||
-      cleanPass === 'admin' ||
-      cleanPass === 'jaarmo2026';
-
-    if (isUserValid && isPassValid) {
-      sessionStorage.setItem('jaarmo_admin_auth', 'true');
+    setLoginPending(true);
+    setLoginError('');
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      if (!response.ok) {
+        setLoginError(tr(response.status === 429 ? 'admin.auth.rateLimit' : 'admin.invalid.username.or.password'));
+        return;
+      }
       setIsAuthenticated(true);
-      setLoginError('');
-    } else {
-      setLoginError(tr("admin.invalid.username.or.password.check.env.file.credentials"));
-    }
+      window.dispatchEvent(new Event('jaarmo_auth_changed'));
+      setPassword('');
+    } catch { setLoginError(tr('admin.auth.unavailable')); }
+    finally { setLoginPending(false); }
   };
 
-  // Handle Logout
-  const handleLogout = () => {
-    sessionStorage.removeItem('jaarmo_admin_auth');
-    setIsAuthenticated(false);
+  const handleLogout = async () => {
+    try {
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      if (!response.ok && response.status !== 401) throw new Error('Logout failed');
+      setIsAuthenticated(false);
+      window.dispatchEvent(new Event('jaarmo_auth_changed'));
+      setShowAccount(false);
+      setCurrentPassword('');
+      setNewPassword('');
+    } catch { window.alert(tr('admin.auth.unavailable')); }
   };
 
-  // Image compression helper for fast localStorage persistence & high performance
+  const handleCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAccountPending(true);
+    setAccountMessage('');
+    try {
+      const response = await fetch('/api/auth/credentials', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, username: newUsername, password: newPassword }),
+      });
+      setAccountMessage(tr(response.ok ? 'admin.auth.saved' : response.status === 429 ? 'admin.auth.rateLimit' : 'admin.auth.updateFailed'));
+      if (response.ok) { setCurrentPassword(''); setNewPassword(''); }
+    } catch { setAccountMessage(tr('admin.auth.unavailable')); }
+    finally { setAccountPending(false); }
+  };
+  // Compress uploaded images before storing them in the server image bucket.
   const compressImageFile = (file: File, maxDim: number, callback: (dataUrl: string) => void) => {
+    setImagePending(count=>count+1);
+    const persist = async (dataUrl: string) => {
+      try { callback(await uploadImage(await (await fetch(dataUrl)).blob())); }
+      catch { window.alert(tr('storage.uploadFailed')); }
+      finally { setImagePending(count=>count-1); }
+    };
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
@@ -179,13 +233,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         const ctx = canvas.getContext('2d');
         if (ctx) {
           ctx.drawImage(img, 0, 0, width, height);
-          callback(canvas.toDataURL('image/jpeg', 0.85));
+          // Keep alpha for transparent PNG/WebP/GIF artwork. JPEG is lossy and
+          // makes a transparent product cutout appear on a solid background.
+          void persist(file.type === 'image/jpeg' ? canvas.toDataURL('image/jpeg', 0.85) : canvas.toDataURL('image/png'));
         } else {
-          callback(e.target?.result as string);
+          void persist(e.target?.result as string);
         }
       };
+      img.onerror = () => { setImagePending(count=>count-1); window.alert(tr('storage.uploadFailed')); };
       img.src = e.target?.result as string;
     };
+    reader.onerror = () => { setImagePending(count=>count-1); window.alert(tr('storage.uploadFailed')); };
     reader.readAsDataURL(file);
   };
 
@@ -220,8 +278,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setIsAddingProduct(false);
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (imagePending) { setCatalogError(tr('storage.uploading')); return; }
     const content = catalogBase(productLocale);
     if (!content.name.trim()) { setCatalogError(tr('language.requiredName')); return; }
 
@@ -238,14 +297,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       accentColor: prodFormAccentColor.trim() || '#D4AF37'
     };
 
-    CatalogManager.upsertProduct(updatedProduct);
+    try { await CatalogManager.upsertProduct(updatedProduct); } catch { setCatalogError(tr('storage.saveFailed')); return; }
     setEditingProduct(null);
     setIsAddingProduct(false);
   };
 
-  const handleDeleteProduct = (id: string) => {
+  const handleDeleteProduct = async (id: string) => {
     if (window.confirm(tr("admin.are.you.sure.you.want.to.delete.this.product.from.the.showroom"))) {
-      CatalogManager.deleteProduct(id);
+      try { await CatalogManager.deleteProduct(id); } catch { window.alert(tr('storage.saveFailed')); return; }
     }
   };
 
@@ -286,8 +345,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setIsAddingNut(true);
   };
 
-  const handleSaveNut = (e: React.FormEvent) => {
+  const handleSaveNut = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (imagePending) { setCatalogError(tr('storage.uploading')); return; }
     const content = catalogBase(nutLocale);
     if (!content.name.trim()) { setCatalogError(tr('language.requiredName')); return; }
 
@@ -297,7 +357,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       ...content,
       pricePerGram: Number(nutFormPricePerGram) || 0,
       bulkDensity: Number(nutFormBulkDensity) > 0 ? Number(nutFormBulkDensity) : 0.60,
-      incrementGrams: 50,
+      incrementGrams: 10,
       imageUrl: nutFormImageUrl.trim() || undefined,
       category: nutFormCategory.trim() || 'آجیل و مغزها',
       visual: {
@@ -313,30 +373,30 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       }
     };
 
-    CatalogManager.upsertNut(updated);
+    try { await CatalogManager.upsertNut(updated); } catch { setCatalogError(tr('storage.saveFailed')); return; }
     setEditingNut(null);
     setIsAddingNut(false);
   };
 
-  const handleDeleteNut = (nutId: string) => {
+  const handleDeleteNut = async (nutId: string) => {
     if (window.confirm(tr("admin.are.you.sure.you.want.to.remove.this.nut.from.the.customer.selection"))) {
-      CatalogManager.deleteNut(nutId);
+      try { await CatalogManager.deleteNut(nutId); } catch { window.alert(tr('storage.saveFailed')); return; }
     }
   };
 
-  const handleAddCategoryInline = () => {
+  const handleAddCategoryInline = async () => {
     const trimmed = newCategoryInput.trim();
     if (!trimmed) return;
-    CatalogManager.addCategory(trimmed);
+    try { await CatalogManager.addCategory(trimmed); } catch { window.alert(tr('storage.saveFailed')); return; }
     setCategoriesList(CatalogManager.getCategories());
     setNutFormCategory(trimmed);
     setNewCategoryInput('');
     setShowAddCategoryInline(false);
   };
 
-  const handleDeleteCategory = (catToDelete: string) => {
+  const handleDeleteCategory = async (catToDelete: string) => {
     if (window.confirm(`Delete category "${catToDelete}"?`)) {
-      CatalogManager.deleteCategory(catToDelete);
+      try { await CatalogManager.deleteCategory(catToDelete); } catch { window.alert(tr('storage.saveFailed')); return; }
       const remaining = CatalogManager.getCategories();
       setCategoriesList(remaining);
       if (nutFormCategory === catToDelete) {
@@ -378,8 +438,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     });
   };
 
-  const handleSaveJar = (e: React.FormEvent) => {
+  const handleSaveJar = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (imagePending) { setCatalogError(tr('storage.uploading')); return; }
     const content = catalogBase(jarLocale);
     if (!content.name.trim()) { setCatalogError(tr('language.requiredName')); return; }
 
@@ -395,14 +456,14 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       imageUrl: jarFormImageUrl.trim() || undefined
     };
 
-    CatalogManager.upsertJar(updated);
+    try { await CatalogManager.upsertJar(updated); } catch { setCatalogError(tr('storage.saveFailed')); return; }
     setEditingJar(null);
     setIsAddingJar(false);
   };
 
-  const handleDeleteJar = (id: string) => {
+  const handleDeleteJar = async (id: string) => {
     if (window.confirm(tr("admin.are.you.sure.you.want.to.delete.this.packaging.option"))) {
-      CatalogManager.deleteJar(id);
+      try { await CatalogManager.deleteJar(id); } catch { window.alert(tr('storage.saveFailed')); return; }
     }
   };
 
@@ -480,12 +541,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setTimeout(() => setCopiedAll(false), 2000);
   };
 
-  const handleCreateLead = (e: React.FormEvent) => {
+  const handleCreateLead = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMobile.trim()) return;
 
     const manualLead: LeadSubmission = {
-      id: `JM-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      id: `JM-${crypto.randomUUID()}`,
       mobile: newMobile.trim(),
       countryCode: '',
       fullName: 'Direct Contact',
@@ -496,7 +557,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       status: 'new'
     };
 
-    onAddManualLead(manualLead);
+    try { await onAddManualLead(manualLead); } catch { window.alert(tr('storage.saveFailed')); return; }
     setNewMobile('');
     setNewNotes('');
     setIsAddingLead(false);
@@ -545,7 +606,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="admin"
+                  placeholder={tr("admin.username")}
+                  autoComplete="username"
                   className="w-full px-4 py-3 rounded-2xl bg-white border border-[#D5CBBC] text-sm text-[#173B28] focus:outline-none focus:border-[#173B28] shadow-xs"
                 />
               </div>
@@ -556,6 +618,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </label>
                 <input
                   type="password"
+                  autoComplete="current-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -572,17 +635,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
               <button
                 type="submit"
+                disabled={loginPending}
                 className="w-full py-3.5 rounded-2xl btn-forest text-white font-bold text-sm tracking-wide shadow-md hover:scale-[1.01] active:scale-98 transition-transform mt-2 cursor-pointer"
               >
                 {tr("admin.sign.in.to.admin")}
               </button>
             </form>
 
-            <div className="mt-6 pt-4 border-t border-[#E8DFD0] text-center">
-              <span className="text-[11px] text-[#918573] bg-[#EFE9DD] px-3 py-1 rounded-full font-sans-clean font-medium">
-                {tr("admin.configured.in")} <strong className="text-[#173B28]">.env</strong> {tr("admin.default")} <strong className="text-[#173B28]">{ENV_ADMIN_USERNAME}</strong>)
-              </span>
-            </div>
           </div>
         </div>
 
@@ -595,7 +654,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   // Authenticated Admin Dashboard
   return (
-    <div className="min-h-screen w-full bg-[#FAF7F2] text-[#1D2B22] font-display flex flex-col">
+    <div className="admin-portal min-h-screen w-full bg-[#FAF7F2] text-[#1D2B22] font-display text-sm flex flex-col">
       {/* Top Admin Header */}
       <header className="sticky top-0 z-30 bg-[#FBF8F1]/95 backdrop-blur-md border-b border-[#E8DFD0] px-4 sm:px-8 py-3.5">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
@@ -623,6 +682,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <button type="button" onClick={() => { setShowAccount(!showAccount); setAccountMessage(''); }} className="px-3 py-2 rounded-xl border border-[#D5CBBC] text-xs font-bold cursor-pointer">
+              {tr('admin.auth.account')}
+            </button>
             <button
               onClick={handleLogout}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-[#D5CBBC] hover:bg-[#F3ECE0] text-[#7A6E5D] hover:text-[#C0392B] text-xs font-bold transition-colors cursor-pointer"
@@ -634,98 +696,54 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         </div>
       </header>
 
-      {/* Navigation Sub-Header Tabs */}
-      <div className="bg-white border-b border-[#E8DFD0] px-4 sm:px-8">
-        <div className="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto py-2">
+      {imagePending > 0 && <p role="status" className="p-3 text-center">{tr('storage.uploading')}</p>}
+      {hasLegacyData() && <section className="mx-auto my-3 w-full max-w-xl rounded-xl border border-[#D5CBBC] bg-white p-4 text-sm">
+        <p>{tr('storage.importHelp')}</p>
+        <button type="button" disabled={importPending} onClick={async () => {
+          setImportPending(true); setImportMessage('');
+          try { await importLegacyData(); setImportMessage(tr('storage.imported')); window.dispatchEvent(new Event('jaarmo_leads_updated')); }
+          catch { setImportMessage(tr('storage.saveFailed')); }
+          finally { setImportPending(false); }
+        }} className="btn-forest px-4 py-2 mt-3 rounded-xl disabled:opacity-50">{tr('storage.import')}</button>
+        {importMessage && <p role="status" className="mt-2">{importMessage}</p>}
+      </section>}
 
-          {/* Tab 1: Orders */}
-          <button
-            onClick={() => setActiveTab('orders')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'orders'
-                ? 'bg-[#173B28] text-white shadow-xs'
-                : 'bg-transparent text-[#6B5E4F] hover:bg-[#FAF7F2]'
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4 text-[#8CB84B]" />
-            <span>{tr("admin.customer.orders")}{customerOrders.length})</span>
-          </button>
+      {showAccount && (
+        <form onSubmit={handleCredentials} className="mx-auto my-4 w-full max-w-md p-5 bg-white border border-[#D5CBBC] rounded-2xl space-y-3">
+          <h2 className="font-bold">{tr('admin.auth.account')}</h2>
+          <label className="block text-sm">{tr('admin.auth.currentPassword')}
+            <input type="password" autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} className="block w-full border rounded-xl px-3 py-2 mt-1" />
+          </label>
+          <label className="block text-sm">{tr('admin.auth.newUsername')}
+            <input autoComplete="username" required maxLength={100} value={newUsername} onChange={e => setNewUsername(e.target.value)} className="block w-full border rounded-xl px-3 py-2 mt-1" />
+          </label>
+          <label className="block text-sm">{tr('admin.auth.newPassword')}
+            <input type="password" autoComplete="new-password" required minLength={12} maxLength={1024} value={newPassword} onChange={e => setNewPassword(e.target.value)} className="block w-full border rounded-xl px-3 py-2 mt-1" />
+          </label>
+          <p className="text-xs">{tr('admin.auth.passwordHelp')}</p>
+          {accountMessage && <p role="status" className="text-sm">{accountMessage}</p>}
+          <button type="submit" disabled={accountPending} className="btn-forest px-4 py-2 rounded-xl cursor-pointer">{tr('admin.auth.save')}</button>
+        </form>
+      )}
 
-          {/* Tab 2: Showroom Products & Packages */}
-          <button
-            onClick={() => setActiveTab('products')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'products'
-                ? 'bg-[#173B28] text-white shadow-xs'
-                : 'bg-transparent text-[#6B5E4F] hover:bg-[#FAF7F2]'
-            }`}
-          >
-            <Package className="w-4 h-4 text-[#8CB84B]" />
-            <span>{tr("admin.showroom.products")}{productsList.length})</span>
-          </button>
-
-          {/* Tab 3: Manage Nuts & Prices */}
-          <button
-            onClick={() => setActiveTab('nuts')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'nuts'
-                ? 'bg-[#173B28] text-white shadow-xs'
-                : 'bg-transparent text-[#6B5E4F] hover:bg-[#FAF7F2]'
-            }`}
-          >
-            <Tag className="w-4 h-4 text-[#8CB84B]" />
-            <span>{tr("admin.manage.nuts.prices")}{nutsList.length})</span>
-          </button>
-
-          {/* Tab 4: Manage Packaging & Vessels */}
-          <button
-            onClick={() => setActiveTab('jars')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'jars'
-                ? 'bg-[#173B28] text-white shadow-xs'
-                : 'bg-transparent text-[#6B5E4F] hover:bg-[#FAF7F2]'
-            }`}
-          >
-            <Layers className="w-4 h-4 text-[#8CB84B]" />
-            <span>{tr("admin.packaging.vessels")}{jarsList.length})</span>
-          </button>
-
-          {/* Tab 5: Showroom Inquiries */}
-          <button
-            onClick={() => setActiveTab('leads')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'leads'
-                ? 'bg-[#173B28] text-white shadow-xs'
-                : 'bg-transparent text-[#6B5E4F] hover:bg-[#FAF7F2]'
-            }`}
-          >
-            <Phone className="w-4 h-4 text-[#8CB84B]" />
-            <span>{tr("admin.showroom.leads")}{showroomLeads.length})</span>
-          </button>
-
-          {/* Tab 6: Brand & Assets */}
-          <button
-            onClick={() => setActiveTab('languages')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === 'languages'
-                ? 'bg-[#173B28] text-white shadow-xs'
-                : 'bg-transparent text-[#6B5E4F] hover:bg-[#FAF7F2]'
-            }`}
-          >
-            <Sparkles className="w-4 h-4 text-[#8CB84B]" />
-            <span>{tr('language.manager')}</span>
-          </button>
-        </div>
-      </div>
+      <div className="flex-1 w-full max-w-[1600px] mx-auto lg:grid lg:grid-cols-[240px_1fr]">
+      <aside className="bg-[#173B28] text-white lg:min-h-screen p-4 lg:p-6">
+        <div className="mb-1"><BrandLogo size="sm" variant="light" /></div><p className="text-xs text-white/60 mb-5">{tr('commerce.management')}</p>
+        <nav className="grid min-w-0 grid-cols-3 gap-1.5 sm:grid-cols-4 lg:sticky lg:top-24 lg:flex lg:flex-col" aria-label={tr('commerce.management')}>
+          {(['dashboard','orders','customers','payments','products','nuts','jars','leads','settings','languages','appearance','gallery'] as const).map(tab=><button key={tab} onClick={()=>setActiveTab(tab)} aria-current={activeTab===tab?'page':undefined} className={`min-w-0 text-start px-2.5 py-2 rounded-xl text-xs leading-snug break-words transition-colors lg:px-3 lg:py-2 ${activeTab===tab?'bg-[#8CB84B] text-[#173B28] font-bold':'text-white/80 hover:bg-white/10'}`}>{tr('commerce.'+tab)}</button>)}
+        </nav>
+      </aside>
 
       {/* Main Admin Content */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-8 py-6 space-y-6">
+      <main className="min-w-0 flex-1 max-w-7xl mx-auto w-full px-4 sm:px-8 py-6 space-y-6">
 
+        {(['dashboard','customers','payments','settings'] as const).map(mode=>activeTab===mode&&<CommerceAdmin key={mode} mode={mode}/>)}
+        {activeTab==='orders'&&<CommerceAdmin mode="orders"/>}
         {/* ========================================================= */}
         {/* TAB 1: CUSTOMER ORDERS MANAGEMENT                         */}
         {/* ========================================================= */}
         {activeTab === 'orders' && (
-          <div className="space-y-6 animate-fadeIn">
+          <details className="space-y-6"><summary className="cursor-pointer font-bold">{tr('commerce.orderDetails')}</summary><div className="space-y-6 animate-fadeIn">
             {/* KPI Stats */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
               <div className="card-cream-warm rounded-2xl p-4 border border-[#E3D9C8] shadow-2xs">
@@ -916,7 +934,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                           </a>
 
                           <button
-                            onClick={() => onDeleteLead(order.id)}
+                            onClick={() => { void Promise.resolve(onDeleteLead(order.id)).catch(() => window.alert(tr('storage.saveFailed'))); }}
                             className="p-1.5 rounded-xl text-[#A09383] hover:text-[#C0392B] hover:bg-[#FDEDEC] transition-colors cursor-pointer"
                             title={tr("admin.delete.order")}
                           >
@@ -929,7 +947,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                 </div>
               )}
             </div>
-          </div>
+          </div></details>
         )}
 
         {/* ========================================================= */}
@@ -1186,7 +1204,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               const file = e.target.files?.[0];
                               if (!file) return;
                               compressImageFile(file, 640, (dataUrl) => {
-                                CatalogManager.upsertNut({ ...nut, imageUrl: dataUrl });
+                                void CatalogManager.upsertNut({ ...nut, imageUrl: dataUrl }).catch(() => window.alert(tr('storage.saveFailed')));
                               });
                             }}
                           />
@@ -1501,7 +1519,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                         </a>
 
                         <button
-                          onClick={() => onDeleteLead(lead.id)}
+                          onClick={() => { void Promise.resolve(onDeleteLead(lead.id)).catch(() => window.alert(tr('storage.saveFailed'))); }}
                           className="p-1.5 rounded-xl text-[#A09383] hover:text-[#C0392B] hover:bg-[#FDEDEC] transition-colors cursor-pointer"
                           title={tr("admin.delete.lead")}
                         >
@@ -1520,8 +1538,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
         {/* TAB 5: BRAND & LOGO ASSETS                                */}
         {/* ========================================================= */}
         {activeTab === 'languages' && <LanguageManager />}
+        {activeTab === 'appearance' && <AppearanceManager />}
+        {activeTab === 'gallery' && <GalleryManager/>}
 
       </main>
+      </div>
 
       {/* MODAL: ADD / EDIT SHOWROOM PRODUCT */}
       {(editingProduct || isAddingProduct) && (

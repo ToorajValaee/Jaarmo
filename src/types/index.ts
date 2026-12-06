@@ -50,10 +50,17 @@ export interface LeadSubmission {
   orderType?: 'custom_jar' | 'catalog_inquiry' | 'showroom_lead' | 'prefilled_jar' | 'single_nut_jar';
   orderCategory?: string;
   jarName?: string;
+  jarId?: string;
+  productId?: string;
   jarSize?: string;
   totalGrams?: number;
   totalPrice?: number;
+  totalAmount?: string;
+  currency?: string;
   shippingAddress?: string;
+  addressId?: string;
+  addressRevision?: number;
+  delivery?: {method: 'courier' | 'post'; payment: 'on_delivery'; fee: null; city: string};
   customLabel?: string;
   ingredientsBreakdown?: {
     id: string;

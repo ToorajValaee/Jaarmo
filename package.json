@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
     "lint": "tsc --noEmit",
-    "test": "tsx --test tests/builder.test.ts"
+    "test": "tsx --test tests/builder.test.ts tests/gallery.test.ts && node --test tests/auth.test.mjs server/tests/providers.test.mjs",
+    "start:auth": "node server/index.mjs",
+    "test:integration": "node --test server/tests/integration.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.546.0",

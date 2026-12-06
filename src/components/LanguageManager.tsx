@@ -13,12 +13,18 @@ export function LanguageManager() {
   const [missing, setMissing] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState<string | null>(null);
+  const [error,setError] = useState('');
+  const run = async (action: () => Promise<void>) => {
+    setError('');
+    try { await action(); } catch { setError(t('storage.saveFailed')); }
+  };
   const settings = getLanguageSettings();
   const missingCount = RESOURCE_KEYS.filter(key => !getResource(key, editing).trim()).length;
   const keys = RESOURCE_KEYS.filter(key => (!missing || !getResource(key, editing).trim()) &&
     (key.toLowerCase().includes(query.toLowerCase()) || getResource(key, editing).toLowerCase().includes(query.toLowerCase())));
 
   return <div className="space-y-5 animate-fadeIn">
+    {error && <p role="alert" className="p-3 bg-red-50 text-red-900 rounded-xl">{error}</p>}
     <section className="bg-white rounded-2xl border border-[#E3D9C8] p-5 shadow-xs">
       <div className="flex items-start gap-3">
         <div className="w-11 h-11 shrink-0 rounded-2xl bg-[#EBF3E8] border border-[#BCD8B6] flex items-center justify-center">
@@ -41,14 +47,14 @@ export function LanguageManager() {
               </div>
               <button type="button" role="switch" aria-checked={enabled} aria-label={`${language.nativeName} — ${t('language.enabled')}`}
                 disabled={isDefault}
-                onClick={() => saveLanguageSettings({ ...settings, enabled: enabled ? settings.enabled.filter(code => code !== language.code) : [...settings.enabled, language.code] })}
+                onClick={() => void run(() => saveLanguageSettings({ ...settings, enabled: enabled ? settings.enabled.filter(code => code !== language.code) : [...settings.enabled, language.code] }))}
                 className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:cursor-default cursor-pointer ${enabled ? 'bg-[#173B28] border-[#173B28]' : 'bg-[#E8DFD0] border-[#D5CBBC]'} ${focusClass}`}>
                 <span className={`absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-all ${enabled ? 'end-0.5' : 'start-0.5'}`} />
               </button>
             </div>
             <div className="mt-3 pt-3 border-t border-[#E8DFD0] flex items-center justify-between gap-2">
               <span className={`text-[10px] font-bold ${enabled ? 'text-[#245E35]' : 'text-[#8C8070]'}`}>{t(enabled ? 'language.enabled' : 'language.disabled')}</span>
-              <button type="button" disabled={isDefault} onClick={() => saveLanguageSettings({ ...settings, defaultLanguage: language.code })}
+              <button type="button" disabled={isDefault} onClick={() => void run(() => saveLanguageSettings({ ...settings, defaultLanguage: language.code }))}
                 className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold transition-colors cursor-pointer disabled:cursor-default ${isDefault ? 'bg-[#EBF3E8] text-[#245E35]' : 'text-[#7A6D5C] hover:bg-[#EFE7D8] hover:text-[#173B28]'} ${focusClass}`}>
                 {isDefault && <Check className="w-3 h-3" />}{t(isDefault ? 'language.default' : 'language.makeDefault')}
               </button>
@@ -102,12 +108,12 @@ export function LanguageManager() {
               <textarea aria-label={key} dir={editing === 'en' ? 'ltr' : 'rtl'} rows={2} className={`${inputClass} flex-1 resize-y leading-relaxed min-h-[64px]`}
                 value={value} placeholder={key} onChange={e => { setDrafts({ ...drafts, [draftKey]: e.target.value }); setSaved(null); }} />
               <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
-                <button type="button" disabled={!changed} onClick={() => { saveResource(key, editing, value); setSaved(draftKey); }}
+                <button type="button" disabled={!changed} onClick={() => void run(async () => { await saveResource(key, editing, value); setSaved(draftKey); })}
                   className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#173B28] text-white text-xs font-bold hover:bg-[#204F36] transition-colors shadow-sm cursor-pointer disabled:opacity-40 disabled:cursor-default ${focusClass}`}>
                   {saved === draftKey ? <CheckCheck className="w-3.5 h-3.5 text-[#8CB84B]" /> : <Save className="w-3.5 h-3.5 text-[#8CB84B]" />}
                   {t(saved === draftKey ? 'language.saved' : 'language.save')}
                 </button>
-                <button type="button" onClick={() => { saveResource(key, editing, null); setSaved(null); setDrafts(current => { const next = { ...current }; delete next[draftKey]; return next; }); }}
+                <button type="button" onClick={() => void run(async () => { await saveResource(key, editing, null); setSaved(null); setDrafts(current => { const next = { ...current }; delete next[draftKey]; return next; }); })}
                   className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-[#D5CBBC] bg-white text-[#7A6D5C] text-xs font-bold hover:bg-[#F3ECE0] transition-colors cursor-pointer ${focusClass}`}>
                   <RotateCcw className="w-3.5 h-3.5" />{t('language.reset')}
                 </button>

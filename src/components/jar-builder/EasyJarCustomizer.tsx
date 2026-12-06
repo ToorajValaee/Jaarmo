@@ -1,3 +1,8 @@
+import {MobileMixWizard} from './MobileMixWizard';
+import {MobileMenu} from '../SiteNavigation';
+import {AccountFooter} from '../account/AccountUi';
+import {CheckoutFlow} from '../account/CheckoutFlow';
+import { CatalogShop } from './CatalogShop';
 import { localizeRecord } from '../../language/catalog';
 import React, { useState, useEffect, useMemo } from 'react';
 import { CatalogManager } from '../../services/catalogManager';
@@ -19,12 +24,8 @@ import {
   Minus,
   Layers,
   Tag,
-  Phone,
-  User,
-  MapPin,
   Search,
   Sliders,
-  CheckCheck
 } from 'lucide-react';
 
 interface EasyJarCustomizerProps {
@@ -155,9 +156,11 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
   const nutsList = useMemo(() => storedNuts.map(record => localizeRecord(record, lang)), [storedNuts, lang]);
   const recipes = useMemo(() => storedRecipes.map(record => localizeRecord(record, lang)), [storedRecipes, lang]);
 
+  const [showMix,setShowMix] = useState(false);
+  const [mobileMix,setMobileMix]=useState(()=>typeof window!=='undefined'&&typeof window.matchMedia==='function'&&window.matchMedia('(max-width: 639px)').matches);
+  useEffect(()=>{const media=window.matchMedia('(max-width: 639px)');const sync=()=>setMobileMix(media.matches);sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync);},[]);
   const [activeCollection, setActiveCollection] = useState<JaarmoCollectionType>(initialCollection);
   const [selectedJarId, setSelectedJarId] = useState(() => jars[0]?.id || '');
-  const handleSelectCollection = (collection: JaarmoCollectionType) => setActiveCollection(collection);
 
   const selectedJar = useMemo(() => {
     return jars.find((j) => j.id === selectedJarId) || jars[0] || {
@@ -203,21 +206,17 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
 
   // Checkout modal state
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [customerAddress, setCustomerAddress] = useState('');
   const orderNotes = '';
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [confirmedOrder, setConfirmedOrder] = useState<LeadSubmission | null>(null);
-  const [checkoutError, setCheckoutError] = useState('');
 
   // Listen to Admin changes in real time
   useEffect(() => {
-    return CatalogManager.subscribe(() => {
+    const sync = () => {
       setRecipes(CatalogManager.getPrefilledRecipes());
       setJars(CatalogManager.getJars());
       setNutsList(CatalogManager.getNuts());
-    });
+    };
+    sync();
+    return CatalogManager.subscribe(sync);
   }, []);
 
   // Compute effective ingredients depending on current activeCollection
@@ -381,25 +380,9 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
   }, [activeCollection, recipes]);
 
   // Submit checkout order
-  const handleConfirmOrder = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanPhone = customerPhone.replace(/\D/g, '');
-    if (!cleanPhone || cleanPhone.length < 8) {
-      setCheckoutError(t("builder.please.enter.a.valid.phone.number"));
-      return;
-    }
-    if (!customerName.trim()) {
-      setCheckoutError(t("builder.please.enter.your.name"));
-      return;
-    }
-
-    if (!jars.length || !nutsList.length || !priceDetails.breakdown.length) return;
-    setIsSubmitting(true);
-    setCheckoutError('');
-
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const orderId = `JM-ORD-${new Date().getFullYear()}-${randomSuffix}`;
-
+  const [submissionId,setSubmissionId]=useState(()=>`JM-${crypto.randomUUID()}`);
+  const checkoutDraft = (): LeadSubmission => {
+    const orderId=submissionId;
     let variantTitle = t("builder.customOrder");
     let orderTypeLabel: 'prefilled_jar' | 'single_nut_jar' | 'custom_jar' = 'custom_jar';
 
@@ -413,9 +396,9 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
 
     const newOrder: LeadSubmission = {
       id: orderId,
-      mobile: customerPhone.trim(),
+      mobile: '',
       countryCode: '',
-      fullName: customerName.trim(),
+      fullName: '',
       variantInterest: variantTitle,
       inquiryType: 'vip_reserve',
       notes: orderNotes.trim() || undefined,
@@ -423,11 +406,11 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
       status: 'new',
       orderType: orderTypeLabel,
       orderCategory: activeCollection,
+      jarId: selectedJar.id,
       jarName: selectedJar.name,
       jarSize: `${selectedJar.capacityGrams}g`,
       totalGrams,
       totalPrice: priceDetails.totalPrice,
-      shippingAddress: customerAddress.trim() || undefined,
       customLabel: customLabel.trim() || undefined,
       ingredientsBreakdown: priceDetails.breakdown.map((item) => ({
         id: item.ingredientId,
@@ -438,38 +421,18 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
       }))
     };
 
-    try {
-      const stored = localStorage.getItem('jaarmo_leads');
-      const currentLeads: LeadSubmission[] = stored ? JSON.parse(stored) : [];
-      const updated = [newOrder, ...currentLeads];
-      localStorage.setItem('jaarmo_leads', JSON.stringify(updated));
-
-      if (onOrderSaved) {
-        onOrderSaved(newOrder);
-      }
-
-      setConfirmedOrder(newOrder);
-    } catch (err) {
-      console.error('Error saving order:', err);
-      setCheckoutError(t("builder.failed.to.save.order.please.try.again"));
-    } finally {
-      setIsSubmitting(false);
-    }
+    return newOrder;
   };
 
-  if (!jars.length || !nutsList.length) {
-    return <main className="min-h-screen bg-[#FBF8F1] p-8" dir={isRtl ? 'rtl' : 'ltr'}>
-      <button onClick={onBackToSite} className="underline mb-8">{t("builder.back.to.home")}</button>
-      <h1 className="text-2xl font-bold">{t("builder.the.builder.is.not.ready.yet")}</h1>
-      <p>{t("builder.add.ingredients.and.packaging.in.admin.to.start.building.a.jar")}</p>
-    </main>;
-  }
+
+  if(showMix&&mobileMix)return <MobileMixWizard jars={jars} nuts={nutsList} jar={selectedJar} ingredients={mixedIngredients} price={priceDetails} volume={totalVolumeMl} capacity={usableVolumeMl} label={customLabel} onJar={setSelectedJarId} onGrams={handleUpdateMixedGrams} onFill={handleAutoBalanceMixed} onClear={handleClearMixed} onLabel={setCustomLabel} onExit={()=>setShowMix(false)} onCheckout={()=>setIsCheckoutOpen(true)}>{isCheckoutOpen&&<CheckoutFlow key={submissionId} draft={checkoutDraft()} onClose={()=>{setIsCheckoutOpen(false);setSubmissionId(`JM-${crypto.randomUUID()}`);}} onOrderSaved={onOrderSaved}/>}</MobileMixWizard>;
 
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
       className="min-h-screen w-full bg-[#FAF7F2] text-[#1D2B22] font-display flex flex-col selection:bg-[#8CB84B]/30"
     >
+
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFC8] px-4 sm:px-8 py-3.5 shadow-2xs">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
@@ -487,7 +450,7 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
                   {t("builder.select.your.jaarmo.jar")}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-[#EBF3E8] border border-[#BCD8B6] text-[#245E35] text-[10px] font-bold">
-                  {t("builder.freshly.roasted")}
+                  <span className="hidden sm:inline">{t("builder.freshly.roasted")}</span>
                 </span>
               </div>
               <p className="text-[11px] text-[#8C8070] font-sans-clean hidden sm:block">
@@ -496,7 +459,7 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          {showMix && <div className="flex items-center gap-2.5">
             <button
               onClick={() => setIsCheckoutOpen(true)}
               disabled={totalGrams === 0}
@@ -510,82 +473,17 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
                 {formatNumber(priceDetails.totalPrice)} {t("builder.irr")}
               </span>
             </button>
-          </div>
+          </div>}
+          <MobileMenu/>
         </div>
       </header>
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-3 sm:px-8 py-3.5 sm:py-6 space-y-3.5 sm:space-y-6 pb-24 sm:pb-8">
 
-        {/* 5-MODE LUXURY SELECTOR BAR (Mobile-Optimized Horizontal Strip & Desktop Grid) */}
-        <section className="bg-white rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 border border-[#E3D9C8] shadow-xs">
-          <div className="flex items-center justify-between mb-1.5 sm:mb-2 px-1 sm:px-2">
-            <span className="text-[11px] sm:text-xs font-bold text-[#173B28] uppercase tracking-wider">
-              {t("site.collectionTitle")}
-            </span>
-            <span className="text-[10px] sm:text-[11px] text-[#8C8070]">
-              {t("site.collectionSubtitle")}
-            </span>
-          </div>
+        <CatalogShop onOrderSaved={onOrderSaved} mixSelected={showMix} onSelectMix={()=>{setShowMix(true);setActiveCollection('mixed');}} onSelectProduct={()=>{setShowMix(false);setIsCheckoutOpen(false);}} />
 
-          {/* Compact 1-row scrollable strip on mobile, 5-col grid on desktop */}
-          <div className="flex sm:grid sm:grid-cols-2 gap-1.5 sm:gap-2.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar">
-            {recipes.map(recipe => <button key={recipe.id} type="button" onClick={() => handleSelectCollection(recipe.id)} className="p-3 border rounded-xl text-start">
-              <strong>{recipe.name}</strong><p>{recipe.tagline}</p>
-            </button>)}
-
-            {/* 4. Single - Small size (300g) */}
-            <button
-              onClick={() => handleSelectCollection('single')}
-              className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl border-2 text-left min-w-[125px] sm:min-w-0 transition-all cursor-pointer flex flex-col justify-between shrink-0 sm:shrink ${
-                activeCollection === 'single'
-                  ? 'border-[#8CB84B] bg-[#F7FAF4] shadow-sm ring-1 ring-[#8CB84B]/20 scale-[1.01]'
-                  : 'border-[#EAE1D2] bg-[#FAF7F2] hover:bg-white hover:border-[#D9CFBE]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1 mb-1">
-                <span className="w-5 h-5 sm:w-7 sm:h-7 rounded-lg bg-[#EBF5EE] text-[#245E35] flex items-center justify-center font-bold text-xs shrink-0">
-                  🌰
-                </span>
-                <span className="px-1.5 py-0.5 rounded-full bg-[#EBF5EE] text-[#245E35] text-[8px] sm:text-[9px] font-bold font-sans-clean shrink-0">
-                  {t("site.colSingleBadge")}
-                </span>
-              </div>
-              <h3 className="font-bold text-xs sm:text-sm text-[#173B28] leading-tight truncate">
-                {t("site.colSingleName")}
-              </h3>
-              <p className="text-[8px] sm:text-[10px] text-[#7A6D5C] mt-0.5 line-clamp-1">
-                {t("site.colSingleTagline")}
-              </p>
-            </button>
-
-            {/* 5. Mixed - Choose Size */}
-            <button
-              onClick={() => handleSelectCollection('mixed')}
-              className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl border-2 text-left min-w-[125px] sm:min-w-0 transition-all cursor-pointer flex flex-col justify-between shrink-0 sm:shrink ${
-                activeCollection === 'mixed'
-                  ? 'border-[#173B28] bg-[#F7FAF4] shadow-sm ring-1 ring-[#173B28]/20 scale-[1.01]'
-                  : 'border-[#EAE1D2] bg-[#FAF7F2] hover:bg-white hover:border-[#D9CFBE]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1 mb-1">
-                <span className="w-5 h-5 sm:w-7 sm:h-7 rounded-lg bg-[#173B28] text-[#8CB84B] flex items-center justify-center font-bold text-xs shrink-0">
-                  <Sliders className="w-3 h-3 sm:w-4 sm:h-4" />
-                </span>
-                <span className="px-1.5 py-0.5 rounded-full bg-[#EBF3E8] text-[#245E35] text-[8px] sm:text-[9px] font-bold font-sans-clean shrink-0">
-                  {t("site.colMixedBadge")}
-                </span>
-              </div>
-              <h3 className="font-bold text-xs sm:text-sm text-[#173B28] leading-tight truncate">
-                {t("site.colMixedName")}
-              </h3>
-              <p className="text-[8px] sm:text-[10px] text-[#7A6D5C] mt-0.5 line-clamp-1">
-                {t("site.colMixedTagline")}
-              </p>
-            </button>
-          </div>
-        </section>
-
+        {showMix && (!jars.length || !nutsList.length ? <p role="status">{t('builder.add.ingredients.and.packaging.in.admin.to.start.building.a.jar')}</p> : <>
         {/* STEP 1: JAR SIZE ENFORCEMENT & COMPACT PRESENTATION */}
         <section className="bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 border border-[#E3D9C8] shadow-xs">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 sm:gap-2 mb-2 sm:mb-2.5 pb-2 border-b border-[#F0EAE1]">
@@ -1199,16 +1097,16 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
 
                       <div className="flex items-center gap-1">
                         <button
-                          onClick={() => handleUpdateMixedGrams(nut.id, -50)}
+                          onClick={() => handleUpdateMixedGrams(nut.id, -10)}
                           disabled={currentGrams <= 0}
                           className="w-7 h-7 rounded-lg bg-white border border-[#DDD3C2] hover:bg-[#EFE8DA] text-[#173B28] flex items-center justify-center transition-colors disabled:opacity-30 cursor-pointer shrink-0"
-                          title="-50g"
+                          title="-10g"
                         >
                           <Minus className="w-3 h-3" />
                         </button>
 
-                        <div className="flex-1 grid grid-cols-2 gap-0.5 sm:grid-cols-3 sm:gap-1">
-                          {[50, 100].map((amt) => {
+                        <div className="flex-1 grid grid-cols-3 gap-0.5 sm:grid-cols-3 sm:gap-1">
+                          {[10, 20, 30].map((amt) => {
                             const isActive = currentGrams === amt;
                             return (
                               <button
@@ -1227,10 +1125,10 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
                         </div>
 
                         <button
-                          onClick={() => handleUpdateMixedGrams(nut.id, 50)}
+                          onClick={() => handleUpdateMixedGrams(nut.id, 10)}
                           disabled={isFull}
                           className="w-7 h-7 rounded-lg bg-white border border-[#DDD3C2] hover:bg-[#EFE8DA] text-[#173B28] flex items-center justify-center transition-colors disabled:opacity-30 cursor-pointer shrink-0"
-                          title="+50g"
+                          title="+10g"
                         >
                           <Plus className="w-3 h-3" />
                         </button>
@@ -1273,10 +1171,11 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
           </section>
         )}
 
+        </>)}
       </main>
 
       {/* STICKY BOTTOM CHECKOUT STRIP ON MOBILE (< sm) */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-t border-[#E0D5C3] p-2.5 sm:hidden flex items-center justify-between shadow-lg">
+      {showMix && <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-t border-[#E0D5C3] p-2.5 sm:hidden flex items-center justify-between shadow-lg">
         <div className="min-w-0 pr-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-[#173B28]">
             <span className="truncate">{selectedJar.name}</span>
@@ -1297,202 +1196,12 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
           <ShoppingBag className="w-3.5 h-3.5 text-[#8CB84B]" />
           <span>{t("builder.checkout")}</span>
         </button>
-      </div>
+      </div>}
 
+      <AccountFooter/>
       {/* CHECKOUT MODAL */}
       {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-[#FAF7F2] rounded-3xl p-6 sm:p-7 border-2 border-[#DED4C4] shadow-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-            {confirmedOrder ? (
-              /* Success Confirmation */
-              <div className="text-center space-y-4 py-3">
-                <div className="w-14 h-14 rounded-full bg-[#EBF5EE] text-[#245E35] flex items-center justify-center mx-auto border border-[#BCD8B6]">
-                  <CheckCheck className="w-8 h-8" />
-                </div>
-
-                <h3 className="text-xl font-bold text-[#173B28]">
-                  {t("builder.order.placed.successfully")}
-                </h3>
-
-                <p className="text-xs text-[#7A6D5C] leading-relaxed max-w-sm mx-auto">
-                  {t("builder.confirmed", { id: confirmedOrder.id, phone: confirmedOrder.mobile })}
-                </p>
-
-                {/* Summary Card */}
-                <div className="bg-white rounded-2xl p-4 border border-[#E3D9C8] text-xs text-left space-y-2 font-sans-clean">
-                  <div className="flex justify-between">
-                    <span className="text-[#8C8070]">{t("builder.product")}</span>
-                    <strong className="text-[#173B28]">{confirmedOrder.variantInterest}</strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#8C8070]">{t("builder.total.weight")}</span>
-                    <strong className="text-[#173B28]">{confirmedOrder.totalGrams}g</strong>
-                  </div>
-                  <div className="flex justify-between pt-1 border-t border-[#F0EAE1]">
-                    <span className="text-[#8C8070]">{t("builder.total.price")}</span>
-                    <strong className="text-[#245E35] text-sm">
-                      {formatNumber(confirmedOrder.totalPrice || 0)} {t("builder.irr")}
-                    </strong>
-                  </div>
-                </div>
-
-                <div className="pt-2">
-                  <button
-                    onClick={() => {
-                      setIsCheckoutOpen(false);
-                      setConfirmedOrder(null);
-                      onBackToSite();
-                    }}
-                    className="w-full py-3 rounded-2xl bg-[#173B28] text-white font-bold text-xs hover:bg-[#204F36] transition-colors cursor-pointer"
-                  >
-                    {t("builder.return.to.showcase")}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              /* Order Form */
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-[#E8DFD0] mb-4">
-                  <div>
-                    <h3 className="text-lg font-bold text-[#173B28]">
-                      {t("builder.complete.your.jaarmo.order")}
-                    </h3>
-                    <span className="text-xs text-[#7A6D5C]">
-                      {currentRecipe?.name}
-                      {activeCollection === 'single' && t("builder.singleOrder", { name: singleNutDef?.name || "" })}
-                      {activeCollection === 'mixed' && t("builder.customOrder")}
-                      {' · '}{selectedJar.name} ({totalGrams}g)
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setIsCheckoutOpen(false)}
-                    className="w-8 h-8 rounded-xl bg-white border border-[#DDD3C2] text-[#8C8070] hover:text-[#173B28] flex items-center justify-center cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                {checkoutError && (
-                  <div className="p-3 rounded-xl bg-[#FDEDEC] text-[#C0392B] border border-[#FADBD8] text-xs font-bold mb-3">
-                    {checkoutError}
-                  </div>
-                )}
-
-                <form onSubmit={handleConfirmOrder} className="space-y-3.5 text-xs">
-                  <div>
-                    <label className="block font-bold text-[#4B3F32] mb-1">
-                      {t("builder.full.name")}
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        required
-                        value={customerName}
-                        onChange={(e) => setCustomerName(e.target.value)}
-                        placeholder={t("builder.e.g.alexander.vance")}
-                        className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-white border border-[#DDD3C2] text-xs text-[#173B28] focus:outline-none focus:border-[#173B28]"
-                      />
-                      <User className="w-3.5 h-3.5 text-[#8C8070] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-[#4B3F32] mb-1">
-                      {t("builder.contact.mobile.number")}
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="tel"
-                        required
-                        value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
-                        placeholder="0912..."
-                        className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-white border border-[#DDD3C2] text-xs font-bold text-[#173B28] focus:outline-none focus:border-[#173B28]"
-                      />
-                      <Phone className="w-3.5 h-3.5 text-[#8C8070] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-bold text-[#4B3F32] mb-1">
-                      {t("builder.delivery.address")}
-                    </label>
-                    <div className="relative">
-                      <textarea
-                        rows={2}
-                        value={customerAddress}
-                        onChange={(e) => setCustomerAddress(e.target.value)}
-                        placeholder={t("builder.city.street.building")}
-                        className="w-full pl-8 pr-3 py-2 rounded-xl bg-white border border-[#DDD3C2] text-xs text-[#173B28] focus:outline-none focus:border-[#173B28]"
-                      />
-                      <MapPin className="w-3.5 h-3.5 text-[#8C8070] absolute left-2.5 top-3" />
-                    </div>
-                  </div>
-
-                  {/* Custom Label in Modal */}
-                  <div>
-                    <label className="block font-bold text-[#4B3F32] mb-1 flex items-center justify-between">
-                      <span>{t("builder.custom.jar.label.inscription.free")}</span>
-                      <span className="text-[10px] text-[#8C8070] font-normal">{customLabel.length}/40</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        maxLength={40}
-                        value={customLabel}
-                        onChange={(e) => setCustomLabel(e.target.value)}
-                        placeholder={t("builder.e.g.for.sarah.executive.reserve")}
-                        className="w-full pl-8 pr-3 py-2.5 rounded-xl bg-white border border-[#DDD3C2] text-xs text-[#173B28] focus:outline-none focus:border-[#173B28]"
-                      />
-                      <Tag className="w-3.5 h-3.5 text-[#8C8070] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                    </div>
-                  </div>
-
-                  {/* Order Cost Breakdown in Modal */}
-                  <div className="bg-white rounded-2xl p-3.5 border border-[#E3D9C8] space-y-1.5 font-sans-clean">
-                    <div className="flex justify-between text-[#8C8070]">
-                      <span>{t("builder.borosilicate.glass.vessel")}</span>
-                      <span>{formatNumber(selectedJar.basePrice)} T</span>
-                    </div>
-                    <div className="flex justify-between text-[#8C8070]">
-                      <span>{t("builder.ingredientsWeight", { weight: formatNumber(totalGrams) })}</span>
-                      <span>{formatNumber(priceDetails.ingredientsPrice)} T</span>
-                    </div>
-                    {customLabel.trim() && (
-                      <div className="flex justify-between text-xs py-1 border-t border-[#F0EAE1]">
-                        <span className="text-[#8C8070]">{t("builder.custom.label")}</span>
-                        <strong className="text-[#173B28]">"{customLabel.trim()}"</strong>
-                      </div>
-                    )}
-                    <div className="flex justify-between font-bold text-[#173B28] pt-1.5 border-t border-[#F0EAE1] text-sm">
-                      <span>{t("builder.total.amount")}</span>
-                      <span className="text-[#245E35]">
-                        {formatNumber(priceDetails.totalPrice)} {t("builder.irr")}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsCheckoutOpen(false)}
-                      className="px-4 py-2.5 rounded-xl bg-white border border-[#DDD3C2] text-[#7A6D5C] font-bold text-xs hover:bg-[#F3ECE0] transition-colors cursor-pointer"
-                    >
-                      {t("builder.cancel")}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSubmitting}
-                      className="px-6 py-2.5 rounded-xl bg-[#173B28] text-white font-bold text-xs hover:bg-[#204F36] transition-colors shadow-sm cursor-pointer disabled:opacity-50"
-                    >
-                      {isSubmitting ? (t("builder.submitting")) : (t("builder.confirm.place.order"))}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            )}
-          </div>
-        </div>
+        <CheckoutFlow key={submissionId} draft={checkoutDraft()} onClose={()=>{setIsCheckoutOpen(false);setSubmissionId(`JM-${crypto.randomUUID()}`);}} onOrderSaved={saved=>{onOrderSaved?.(saved);}}/>
       )}
     </div>
   );

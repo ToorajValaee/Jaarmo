@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { ProductVariant } from '../types';
 
 interface ProductImageProps {
@@ -23,6 +23,8 @@ export const ProductImage: React.FC<ProductImageProps> = ({
   const [pathIndex, setPathIndex] = useState(0);
   const [hasError, setHasError] = useState(false);
 
+  useEffect(() => { setPathIndex(0); setHasError(false); }, [product.id, product.imageUrl]);
+
   const handleError = () => {
     if (pathIndex < candidatePaths.length - 1) {
       setPathIndex((prev) => prev + 1);
@@ -33,7 +35,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
 
   if (hasError || candidatePaths.length === 0) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-[#FAF6EE] text-center select-none">
+      <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center select-none">
         <span className="font-display text-xl sm:text-2xl font-bold text-[#173B28]">
           {product.name}
         </span>

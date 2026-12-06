@@ -1,3 +1,9 @@
+import {CustomerGallery} from './components/CustomerGallery';
+import { CustomerProvider } from './components/CustomerAuth';
+import { CustomerPanel } from './components/CustomerPanel';
+import { resolveRoute } from './services/routes';
+import { fetchLeads, createLead, deleteLead } from './services/sharedData';
+import { useLanguage } from './language/translations';
 import { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
@@ -9,26 +15,11 @@ import { LanguageProvider } from './language/translations';
 import type { LeadSubmission, ProductVariantKey } from './types';
 
 function AppContent() {
+  const {t,lang}=useLanguage();
+  const [leadError,setLeadError]=useState('');
   // Routing State
-  const [currentPath, setCurrentPath] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash.toLowerCase();
-      const path = window.location.pathname.toLowerCase();
-      if (path === '/admin' || hash === '#/admin' || hash === '#admin') {
-        return '/admin';
-      }
-      if (
-        path === '/build' ||
-        path === '/build-your-jaarmo' ||
-        hash === '#build' ||
-        hash === '#/build' ||
-        hash === '#build-your-jaarmo'
-      ) {
-        return '/build';
-      }
-    }
-    return '/';
-  });
+  const readRoute = () => resolveRoute(window.location.pathname, window.location.hash);
+  const [currentPath, setCurrentPath] = useState<string>(readRoute);
 
   // Leads State
   const [leads, setLeads] = useState<LeadSubmission[]>([]);
@@ -37,21 +28,7 @@ function AppContent() {
   // Sync route changes
   useEffect(() => {
     const handleLocationChange = () => {
-      const hash = window.location.hash.toLowerCase();
-      const path = window.location.pathname.toLowerCase();
-      if (path === '/admin' || hash === '#/admin' || hash === '#admin') {
-        setCurrentPath('/admin');
-      } else if (
-        path === '/build' ||
-        path === '/build-your-jaarmo' ||
-        hash === '#build' ||
-        hash === '#/build' ||
-        hash === '#build-your-jaarmo'
-      ) {
-        setCurrentPath('/build');
-      } else {
-        setCurrentPath('/');
-      }
+      setCurrentPath(readRoute());
     };
 
     window.addEventListener('popstate', handleLocationChange);
@@ -66,48 +43,21 @@ function AppContent() {
   // Safe router navigation helper
   const navigateTo = (route: string) => {
     setCurrentPath(route);
-    if (route === '/admin') {
-      window.location.hash = '/admin';
-    } else if (route === '/build') {
-      window.location.hash = '/build';
-    } else {
-      window.location.hash = '';
-    }
+    window.history.pushState({}, '', route);
+    window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  // Load saved leads from localStorage
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('jaarmo_leads');
-      if (saved) {
-        setLeads(JSON.parse(saved));
-      }
-    } catch (e) {
-      console.error('Failed to load leads from storage:', e);
-    }
-  }, []);
-
-  // Lead actions
-  const handleDeleteLead = (id: string) => {
-    const updated = leads.filter((l) => l.id !== id);
-    setLeads(updated);
-    localStorage.setItem('jaarmo_leads', JSON.stringify(updated));
-  };
-
-
-  const handleAddManualLead = (lead: LeadSubmission) => {
-    const updated = [lead, ...leads];
-    setLeads(updated);
-    localStorage.setItem('jaarmo_leads', JSON.stringify(updated));
-  };
-
-  const handleLeadSaved = (newLead: LeadSubmission) => {
-    setLeads((prev) => {
-      const updated = [newLead, ...prev];
-      localStorage.setItem('jaarmo_leads', JSON.stringify(updated));
-      return updated;
-    });
-  };
+    if(!currentPath.startsWith('/admin')) { setLeads([]); return; }
+    let disposed=false;
+    const refresh=()=>fetchLeads().then(records=>{ if(!disposed) { setLeads(records); setLeadError(''); } }).catch(error=>{ if(!disposed) { if(error.status===401) { setLeads([]); setLeadError(''); } else setLeadError(t('storage.loadFailed')); } });
+    refresh(); const timer=window.setInterval(refresh,15000);
+    window.addEventListener('jaarmo_auth_changed',refresh); window.addEventListener('jaarmo_leads_updated',refresh);
+    return ()=>{ disposed=true; window.clearInterval(timer); window.removeEventListener('jaarmo_auth_changed',refresh); window.removeEventListener('jaarmo_leads_updated',refresh); };
+  },[currentPath,lang]);
+  const handleDeleteLead=async (id: string)=>{ await deleteLead(id); setLeads(records=>records.filter(record=>record.id!==id)); };
+  const handleAddManualLead=async (lead: LeadSubmission)=>{ await createLead(lead); setLeads(await fetchLeads()); };
+  const handleLeadSaved=()=>{};
 
   const handleSelectVariantForLead = (variantKey: ProductVariantKey) => {
     setSelectedLeadVariant(variantKey);
@@ -117,15 +67,21 @@ function AppContent() {
     }
   };
 
+  if(currentPath==='/gallery')return <CustomerGallery/>;
+  if(currentPath.startsWith('/account')) return <CustomerPanel/>;
+
   // 1. If currently on /admin route:
-  if (currentPath === '/admin') {
+  if (currentPath.startsWith('/admin')) {
     return (
+      <>
+      {leadError && <p role="alert" className="p-3 bg-red-50 text-red-900">{leadError}</p>}
       <AdminPortal
         leads={leads}
         onBackToSite={() => navigateTo('/')}
         onDeleteLead={handleDeleteLead}
         onAddManualLead={handleAddManualLead}
       />
+      </>
     );
   }
 
@@ -174,7 +130,7 @@ function AppContent() {
 export default function App() {
   return (
     <LanguageProvider>
-      <AppContent />
+      <CustomerProvider><AppContent /></CustomerProvider>
     </LanguageProvider>
   );
 }
