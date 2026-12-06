@@ -79,11 +79,15 @@ export function AppearanceManager() {
           {(['cover', 'contain', 'stretch', 'tile', 'zoom'] as const).map(fit => <option key={fit} value={fit}>{t(`appearance.fit.${fit}`)}</option>)}
         </select>
       </label>
-      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={appearance.heroTextEnabled} disabled={pending} onChange={e => { const enabled = e.target.checked; setAppearance(current => ({ ...current, heroTextEnabled: enabled })); void save({ heroTextEnabled: enabled }); }} />{t('appearance.showHeroText')}</label>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={pending} onClick={() => void save({ heroBackgroundOpacity: appearance.heroBackgroundOpacity, heroBackgroundFit: appearance.heroBackgroundFit })} className="px-3 py-1.5 rounded-lg bg-[#173B28] text-white text-xs disabled:opacity-50">{t('appearance.saveTransparency')}</button>
         <button type="button" disabled={pending || !appearance.heroBackgroundUrl} onClick={() => void save({ heroBackgroundUrl: '', heroBackgroundOpacity: defaultOpacity })} className="px-3 py-1.5 border rounded-lg text-xs disabled:opacity-50">{t('appearance.reset')}</button>
       </div>
+    </div>
+    <div className="rounded-xl border border-[#E3D9C8] p-4 space-y-3">
+      <h3 className="font-bold">{t('appearance.showHeroText')}</h3>
+      <p className="text-[11px] leading-5 text-[#7A6D5C]">{t('appearance.heroTextSharedHint')}</p>
+      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={appearance.heroTextEnabled} disabled={pending} onChange={e => { const enabled = e.target.checked; setAppearance(current => ({ ...current, heroTextEnabled: enabled })); void save({ heroTextEnabled: enabled }); }} />{t('appearance.showHeroText')}</label>
     </div>
     <div className="rounded-xl border border-[#E3D9C8] p-4 space-y-3">
       <h3 className="font-bold">{t('appearance.mobileBackground')}</h3>
