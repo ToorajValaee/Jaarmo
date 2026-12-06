@@ -1732,7 +1732,10 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
                     <div className="relative">
                       <input
-                        type="url"
+                        type="text"
+                        inputMode="url"
+                        autoCapitalize="none"
+                        autoCorrect="off"
                         placeholder={tr("admin.or.paste.image.url.here")}
                         value={nutFormImageUrl}
                         onChange={(e) => setNutFormImageUrl(e.target.value)}
@@ -1819,26 +1822,26 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
               <div className="grid grid-cols-2 gap-3 bg-[#FAF7F2] p-3 rounded-2xl border border-[#DDD3C2]">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block font-bold text-[#173B28] text-xs">
+                    <label htmlFor="nut-bulk-density" className="block font-bold text-[#173B28] text-xs">
                       {tr("admin.bulk.density")}
                     </label>
                   </div>
-                  <div className="relative">
+                  <div dir="ltr" className="flex overflow-hidden rounded-xl border border-[#DDD3C2] bg-white focus-within:border-[#173B28]">
                     <input
+                      id="nut-bulk-density"
                       type="number"
+                      dir="ltr"
                       required
                       min={0.1}
                       max={2.5}
                       step={0.01}
                       value={nutFormBulkDensity}
                       onChange={(e) => setNutFormBulkDensity(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#DDD3C2] text-xs font-mono font-bold text-[#245E35] focus:outline-none focus:border-[#173B28]"
+                      className="min-w-0 flex-1 bg-transparent px-3 py-2 text-left text-xs font-mono font-bold text-[#245E35] focus:outline-none"
                     />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#8C8070] font-sans-clean font-bold pointer-events-none">
-                      g/ml
-                    </span>
+                    <span dir="ltr" className="flex shrink-0 items-center border-s border-[#E8E1D4] px-2.5 text-[10px] font-sans-clean font-bold text-[#8C8070]">g/ml</span>
                   </div>
-                  <span className="text-[10px] text-[#8C8070] block mt-1 leading-tight">
+                  <span className="mt-1.5 block text-[10px] leading-4 text-[#8C8070]">
                     {tr("admin.label.95")}
                   </span>
                 </div>
