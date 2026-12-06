@@ -2104,7 +2104,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       )}
 
       {/* Admin Footer */}
-      <footer className="border-t border-[#E8DFD0] py-3 px-4 sm:px-8 text-center text-xs text-[#8C8070] flex flex-wrap items-center justify-between gap-2">
+      <footer className="hidden border-t border-[#E8DFD0] py-3 px-4 text-center text-xs text-[#8C8070] sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:px-8">
         <span>© {new Date().getFullYear()} Jaarmo Nuts Admin System</span>
         <a
           href="https://badje.ir"

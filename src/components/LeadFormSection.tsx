@@ -193,7 +193,7 @@ export const LeadFormSection: React.FC<LeadFormSectionProps> = ({
       </div>
 
       {/* Bottom Footer Bar: Powered by badje.ir & Social Media Links */}
-      <footer className="relative z-10 border-t border-[#E8E0D2] pt-2 text-[11px] sm:text-xs font-display text-[#847867]">
+      <footer className="relative z-10 hidden border-t border-[#E8E0D2] pt-2 text-[11px] font-display text-[#847867] sm:block sm:text-xs">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1.5 sm:gap-3">
 
           {/* Left: Brand & Powered by badje.ir */}
