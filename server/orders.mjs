@@ -41,7 +41,7 @@ function model(lead) {
     type:orderTypes.includes(lead.orderType)?lead.orderType:'legacy',
     legacyOrderType:orderTypes.includes(lead.orderType)?null:optionalString(lead.orderType),
     currency:lead.currency || 'IRR', amount:decimal(lead.totalPrice,4,true,!calculated), grams:decimal(lead.totalGrams,6,true,!calculated),
-    pricingSource, customization:{label:str(lead.customLabel),...(lead.delivery?{delivery:lead.delivery}:{})},
+    pricingSource, customization:{label:str(lead.customLabel),...(lead.customLabelImageKey?{labelImageKey:str(lead.customLabelImageKey)}:{}),...(lead.delivery?{delivery:lead.delivery}:{})},
     item:{productReference:optionalString(lead.productId), packagingReference:optionalString(lead.jarId),
       name:str(lead.jarName || lead.variantInterest), packagingName:str(lead.jarName), packagingSize:str(lead.jarSize), quantity:1,
       unitPrice:decimal(lead.totalPrice,4,true,!calculated), packagingAmount:calculated?decimal(lead._pricing.packagingAmount):null,
@@ -114,7 +114,7 @@ export async function listSubmissions(db, requestedIds, kind) {
   for(const order of orders) {
     const lines=itemsByOrder.get(order.id)||[];const first=lines[0];
     records.set(order.id,{...common(order),orderType:order.legacy_order_type||(order.order_type==='legacy'?undefined:order.order_type),currency:order.currency,
-      totalPrice:number(order.total_amount),totalAmount:order.total_amount,totalGrams:number(order.total_grams),customLabel:order.customization.label||'',delivery:order.customization.delivery,
+      totalPrice:number(order.total_amount),totalAmount:order.total_amount,totalGrams:number(order.total_grams),customLabel:order.customization.label||'',customLabelImageKey:order.customization.labelImageKey,delivery:order.customization.delivery,
       productId:first?.productId,jarId:first?.jarId,jarName:first?.jarName||'',jarSize:first?.jarSize||'',ingredientsBreakdown:first?.ingredients||[],items:lines});
   }
   return references.map(reference=>records.get(reference.id)).filter(Boolean);

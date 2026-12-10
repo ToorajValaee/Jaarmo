@@ -112,6 +112,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
   const [prodFormId, setProdFormId] = useState('');
   const [prodFormPrice, setProdFormPrice] = useState<number>(0);
   const [prodFormImageUrl, setProdFormImageUrl] = useState('');
+  const [prodFormGalleryImages, setProdFormGalleryImages] = useState<string[]>([]);
+  const [prodFormTags, setProdFormTags] = useState('');
   const [prodFormAccentColor, setProdFormAccentColor] = useState('#D4AF37');
 
   // Nuts, Packaging & Categories Catalog State (synchronized via CatalogManager)
@@ -255,6 +257,11 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       setProdFormImageUrl(dataUrl);
     });
   };
+  const handleProductGalleryUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, Math.max(0, 12 - prodFormGalleryImages.length));
+    for (const file of files) compressImageFile(file, 1200, dataUrl => setProdFormGalleryImages(current => [...current, dataUrl].slice(0,12)));
+    e.target.value = '';
+  };
 
   const handleOpenNewProduct = () => {
     setProductLocale(emptyLocale());
@@ -263,6 +270,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setProdFormId(`jar-${Date.now().toString().slice(-5)}`);
     setProdFormPrice(0);
     setProdFormImageUrl('');
+    setProdFormGalleryImages([]);
+    setProdFormTags('');
     setProdFormAccentColor('#D4AF37');
     setIsAddingProduct(true);
   };
@@ -274,6 +283,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
     setProdFormId(prod.id);
     setProdFormPrice(prod.price || 0);
     setProdFormImageUrl(prod.imageUrl || prod.defaultImage || '');
+    setProdFormGalleryImages(prod.galleryImages || []);
+    setProdFormTags((prod.tags || []).join(', '));
     setProdFormAccentColor(prod.accentColor || '#D4AF37');
     setIsAddingProduct(false);
   };
@@ -294,6 +305,8 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
       price: Number(prodFormPrice) || 0,
       imageUrl: prodFormImageUrl.trim(),
       defaultImage: prodFormImageUrl.trim(),
+      galleryImages: prodFormGalleryImages,
+      tags: [...new Set(prodFormTags.split(',').map(tag=>tag.trim()).filter(Boolean))].slice(0,20),
       accentColor: prodFormAccentColor.trim() || '#D4AF37'
     };
 
@@ -887,6 +900,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                                 <span>{tr("orders.label")} {order.customLabel}</span>
                               </div>
                             )}
+                            {order.customLabelImageKey&&<a href={'/api/admin/commerce/orders/'+encodeURIComponent(order.id)+'/label-image'} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded border border-[#DDD3C2] bg-white px-2 py-1 text-[#173B28]"><img src={'/api/admin/commerce/orders/'+encodeURIComponent(order.id)+'/label-image'} alt="Customer label artwork" className="h-10 w-10 rounded object-cover"/><span>Label image</span></a>}
                           </div>
 
                           {/* Address & Ingredients Summary */}
@@ -1055,6 +1069,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                               {prod.subtitle}
                             </span>
                           )}
+                          {!!prod.tags?.length&&<div className="mt-2 flex flex-wrap gap-1">{prod.tags.map(tag=><span key={tag} className="rounded-full bg-[#EBF3E8] px-2 py-0.5 text-[10px] font-semibold text-[#375A34]">{tag}</span>)}</div>}
                         </div>
 
                         {/* Description */}
@@ -1616,6 +1631,20 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
                     </div>
 
                   </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-2xl border border-[#E8DFD0] bg-[#FAF7F2] p-3">
+                <label className="block font-bold text-[#4B3F32]">{tr('admin.productTags')} <span className="font-normal text-[#8C8070]">({tr('admin.productTagsHint')})</span>
+                  <input value={prodFormTags} onChange={e=>setProdFormTags(e.target.value)} placeholder="New, Best seller, Gift" className="mt-1 w-full rounded-xl border border-[#DDD3C2] bg-white px-3 py-2" />
+                </label>
+                <div>
+                  <p className="mb-1 font-bold text-[#4B3F32]">{tr('admin.productGallery')} ({prodFormGalleryImages.length}/12)</p>
+                  <div className="flex flex-wrap gap-2">
+                    {prodFormGalleryImages.map((url,index)=><div key={url+index} className="relative h-16 w-16 overflow-hidden rounded-lg border bg-white"><img src={url} alt={`Gallery ${index+1}`} className="h-full w-full object-cover"/><button type="button" onClick={()=>setProdFormGalleryImages(current=>current.filter((_,i)=>i!==index))} aria-label="Remove image" className="absolute end-0 top-0 rounded-bl bg-white/90 px-1 text-red-700">×</button></div>)}
+                    {prodFormGalleryImages.length<12&&<label className="flex h-16 cursor-pointer items-center rounded-lg border border-dashed px-3 text-center text-[11px] text-[#587043]">Upload gallery images<input type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden" onChange={handleProductGalleryUpload}/></label>}
+                  </div>
+                  <p className="mt-1 text-[10px] text-[#8C8070]">{tr('admin.productGalleryHint')}</p>
                 </div>
               </div>
 

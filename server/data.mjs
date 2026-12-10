@@ -22,6 +22,12 @@ export function validateDocument(key, value) {
           if (['price','pricePerGram','basePrice'].includes(field) && record[field] !== undefined) decimal(record[field],field==='pricePerGram'?6:4);
           if (record[field] !== undefined && (typeof record[field] !== 'number' || !Number.isFinite(record[field]) || record[field] < 0)) fail(400, 'invalid_number');
         }
+        if(key==='products'){
+          const imageUrl=url=>typeof url==='string'&&(url===''||/^\/api\/images\/[a-f0-9-]{36}\.(png|jpg|webp|gif)$/.test(url)||url.startsWith('/images/')||(()=>{try{return new URL(url).protocol==='https:';}catch{return false;}})());
+          if(record.imageUrl!==undefined&&!imageUrl(record.imageUrl)||record.defaultImage!==undefined&&!imageUrl(record.defaultImage))fail(400,'invalid_product_image');
+          if(record.galleryImages!==undefined&&(!Array.isArray(record.galleryImages)||record.galleryImages.length>12||record.galleryImages.some(url=>!imageUrl(url)||!url)))fail(400,'invalid_product_gallery');
+          if(record.tags!==undefined&&(!Array.isArray(record.tags)||record.tags.length>20||record.tags.some(tag=>typeof tag!=='string'||tag.trim().length>40)))fail(400,'invalid_product_tags');
+        }
       }
     }
   } else if (key === 'gallerySettings') {
@@ -95,7 +101,7 @@ export function prepareLead(data, snapshot, imported = false) {
     email: text(data.email,200), variantInterest: text(data.variantInterest,500), inquiryType: ['private_tasting','corporate_gifting','vip_reserve','event_curation'].includes(data.inquiryType) ? data.inquiryType : 'vip_reserve',
     notes: text(data.notes,5000), createdAt: imported && Number.isFinite(Date.parse(data.createdAt)) ? data.createdAt : new Date().toISOString(),
     status: imported && ['new','contacted','reserved'].includes(data.status) ? data.status : 'new',
-    addressId: data.addressId, addressRevision: data.addressRevision, shippingAddress: text(data.shippingAddress,2000), customLabel: text(data.customLabel,500), orderCategory: text(data.orderCategory,100),
+    addressId: data.addressId, addressRevision: data.addressRevision, shippingAddress: text(data.shippingAddress,2000), customLabel: text(data.customLabel,500), customLabelImageKey: text(data.customLabelImageKey,160), orderCategory: text(data.orderCategory,100),
   };
   if (imported) {
     for (const key of ['orderType','jarId','jarName','jarSize','totalGrams','totalPrice','ingredientsBreakdown','currency','productId']) if (data[key] !== undefined) lead[key] = data[key];

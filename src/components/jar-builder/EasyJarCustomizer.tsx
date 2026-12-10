@@ -37,15 +37,20 @@ interface EasyJarCustomizerProps {
 interface LabelCustomizerBlockProps {
   customLabel: string;
   setCustomLabel: (val: string) => void;
+  setLabelImage: (file: File | null) => void;
+  labelImage: File | null;
   packageName?: string;
 }
 
 const LabelCustomizerBlock: React.FC<LabelCustomizerBlockProps> = ({
   customLabel,
   setCustomLabel,
+  setLabelImage,
+  labelImage,
   packageName
 }) => {
   const { t, isRtl } = useLanguage();
+  const handleLabelImage=(event:React.ChangeEvent<HTMLInputElement>)=>{const file=event.target.files?.[0]||null;if(file&&file.size>5*1024*1024){window.alert(t('site.customLabelImageHint'));event.target.value='';return;}setLabelImage(file);};
 
   return (
     <div className="bg-[#FAF7F2] rounded-2xl p-3.5 sm:p-5 border border-[#E8DFD0] space-y-2.5 sm:space-y-3">
@@ -115,6 +120,11 @@ const LabelCustomizerBlock: React.FC<LabelCustomizerBlockProps> = ({
           </div>
         </div>
       </div>
+      <label className="block text-[10px] font-semibold text-[#5D6E4B]">Label image (optional)
+        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleLabelImage} className="mt-1 block w-full rounded-xl border border-[#DDD3C2] bg-white p-2 text-xs" />
+        <span className="mt-1 block font-normal text-[#8C8070]">{t('site.customLabelImageHint')}</span>
+      </label>
+      {labelImage&&<div className="flex items-center justify-between gap-3 rounded-xl bg-white p-2 text-xs"><span className="truncate">{labelImage.name}</span><button type="button" onClick={()=>setLabelImage(null)} className="text-red-700 underline">Remove</button></div>}
 
       {/* Quick Tag Suggestions */}
       <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 pt-1 border-t border-[#EDE4D5]">
@@ -200,6 +210,7 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
 
   // Custom Inscription
   const [customLabel, setCustomLabel] = useState('');
+  const [labelImageFile,setLabelImageFile]=useState<File|null>(null);
 
   // Search filter for nuts
   const [nutSearch, setNutSearch] = useState('');
@@ -425,7 +436,7 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
   };
 
 
-  if(showMix&&mobileMix)return <MobileMixWizard jars={jars} nuts={nutsList} jar={selectedJar} ingredients={mixedIngredients} price={priceDetails} volume={totalVolumeMl} capacity={usableVolumeMl} label={customLabel} onJar={setSelectedJarId} onGrams={handleUpdateMixedGrams} onFill={handleAutoBalanceMixed} onClear={handleClearMixed} onLabel={setCustomLabel} onExit={()=>setShowMix(false)} onCheckout={()=>setIsCheckoutOpen(true)}>{isCheckoutOpen&&<CheckoutFlow key={submissionId} draft={checkoutDraft()} onClose={()=>{setIsCheckoutOpen(false);setSubmissionId(`JM-${crypto.randomUUID()}`);}} onOrderSaved={onOrderSaved}/>}</MobileMixWizard>;
+  if(showMix&&mobileMix)return <MobileMixWizard jars={jars} nuts={nutsList} jar={selectedJar} ingredients={mixedIngredients} price={priceDetails} volume={totalVolumeMl} capacity={usableVolumeMl} label={customLabel} labelImage={labelImageFile} onLabelImage={setLabelImageFile} onJar={setSelectedJarId} onGrams={handleUpdateMixedGrams} onFill={handleAutoBalanceMixed} onClear={handleClearMixed} onLabel={setCustomLabel} onExit={()=>setShowMix(false)} onCheckout={()=>setIsCheckoutOpen(true)}>{isCheckoutOpen&&<CheckoutFlow key={submissionId} draft={checkoutDraft()} initialLabelImage={labelImageFile} onClose={()=>{setIsCheckoutOpen(false);setSubmissionId(`JM-${crypto.randomUUID()}`);}} onOrderSaved={onOrderSaved}/>}</MobileMixWizard>;
 
   return (
     <div
@@ -723,6 +734,8 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
             <LabelCustomizerBlock
               customLabel={customLabel}
               setCustomLabel={setCustomLabel}
+              labelImage={labelImageFile}
+              setLabelImage={setLabelImageFile}
               packageName={currentRecipe.name}
             />
 
@@ -871,6 +884,8 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
             <LabelCustomizerBlock
               customLabel={customLabel}
               setCustomLabel={setCustomLabel}
+              labelImage={labelImageFile}
+              setLabelImage={setLabelImageFile}
               packageName={`Jaarmo Single · ${singleNutDef?.name || ''}`}
             />
 
@@ -1145,6 +1160,8 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
               <LabelCustomizerBlock
                 customLabel={customLabel}
                 setCustomLabel={setCustomLabel}
+                labelImage={labelImageFile}
+                setLabelImage={setLabelImageFile}
                 packageName="Jaarmo Mixed Custom Blend"
               />
 

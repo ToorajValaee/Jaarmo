@@ -32,6 +32,8 @@ export interface ProductVariant extends LocalizedRecord {
   idealMoment?: string;
   defaultImage?: string;
   imageUrl?: string;
+  galleryImages?: string[];
+  tags?: string[];
   accentColor: string;
 }
 
@@ -62,6 +64,7 @@ export interface LeadSubmission {
   addressRevision?: number;
   delivery?: {method: 'courier' | 'post'; payment: 'on_delivery'; fee: null; city: string};
   customLabel?: string;
+  customLabelImageKey?: string;
   ingredientsBreakdown?: {
     id: string;
     name: string;

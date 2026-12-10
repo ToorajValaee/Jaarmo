@@ -73,7 +73,7 @@ Logo and illustration changes still use files and require rebuild/redeploy.
 
 ## Catalog
 
-Add products with their own details and image uploads or image URLs in Admin > Products.
+Add products with their own details, comma-separated tags, a primary image and up to 12 extra gallery images in Admin > Products. Product tags and gallery images appear on `/build`; customers can browse those images before checkout. During ready-made product checkout, customers can add a custom label inscription and optionally upload label artwork. Custom label artwork is stored privately and appears in the Admin order view.
 Add ingredients at `/admin/nuts` and packaging at `/admin/jars` to enable `/build`. Admin tabs have direct routes: `/admin/orders`, `/admin/products`, `/admin/nuts`, `/admin/jars`, `/admin/leads`, `/admin/languages`, and `/admin/appearance`. Back/forward and refresh retain the selected tab. Catalog snapshots refresh every 15 seconds and when returning to the browser.
 There are no seeded products, ingredients, packaging, or recipes. Putting an image in a folder does not create a product. The old product manifest has been removed.
 

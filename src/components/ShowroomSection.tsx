@@ -247,6 +247,7 @@ export const ShowroomSection: React.FC<ShowroomSectionProps> = ({
           <h2 className="font-display text-xl sm:text-3xl lg:text-4xl font-bold text-[#173B28] tracking-tight truncate">
             {currentProduct.name}
           </h2>
+          {!!currentProduct.tags?.length&&<div className="mt-1 flex flex-wrap justify-center gap-1.5">{currentProduct.tags.map(tag=><span key={tag} className="rounded-full border border-[#D5E6D2] bg-[#EBF3E8] px-2.5 py-0.5 text-[9px] font-semibold text-[#375A34]">{tag}</span>)}</div>}
 
           <p className="text-[11px] sm:text-xs text-[#6B5E4F] font-sans-clean line-clamp-1 max-w-md mx-auto mt-0.5">
             {currentProduct.description}

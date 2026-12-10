@@ -44,6 +44,7 @@ export async function fetchLeads() {
 }
 export async function deleteLead(id: string) { await api('/api/leads/'+encodeURIComponent(id),{method:'DELETE',headers:{'Content-Type':'application/json'}}); }
 export async function uploadImage(file: Blob) { return (await api<{url:string}>('/api/uploads',{method:'POST',headers:{'Content-Type':file.type},body:file})).url; }
+export async function uploadCustomerLabelImage(file: Blob) { return (await api<{key:string}>('/api/customer/label-image',{method:'POST',headers:{'Content-Type':file.type},body:file})).key; }
 const legacyKeys: Record<string,string> = { products:'jaarmo_catalog_products_v2', nuts:'jaarmo_catalog_nuts_v2', jars:'jaarmo_catalog_jars_v2', recipes:'jaarmo_catalog_recipes_v2', categories:'jaarmo_catalog_categories_v2', languages:'jaarmo_languages', resources:'jaarmo_resource_overrides' };
 export function legacyData() {
   const documents: Record<string,unknown> = {};

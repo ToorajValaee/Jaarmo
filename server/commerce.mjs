@@ -21,6 +21,11 @@ export function createCommerce(storage,adminAuth,options={}) {
   async function transaction(work){const db=await pool.connect();try{await db.query('BEGIN');const result=await work(db);await db.query('COMMIT');return result;}catch(error){await db.query('ROLLBACK');throw error;}finally{db.release();}}
   async function createOrder(lead,customer) {
     const current=await settings.read();lead.mobile=customer.phone;lead.currency=current.config.catalogCurrency;
+    if(lead.customLabelImageKey){
+      const pattern=new RegExp('^label-images/'+customer.id+'/[a-f0-9-]{36}\\.(png|jpg|webp)$','i');
+      if(!pattern.test(lead.customLabelImageKey))fail(400,'invalid_label_image');
+      try{await storage.minio.statObject(storage.bucket,lead.customLabelImageKey);}catch{fail(400,'label_image_missing');}
+    }
     return transaction(async db=>{
       if(lead.addressId){
         if(!uuid(lead.addressId))fail(400,'invalid_address');
@@ -88,7 +93,7 @@ export function createCommerce(storage,adminAuth,options={}) {
     if(isAdmin?!admin:!customer)fail(401,isAdmin?'unauthorized':'login_required');
     if(!['GET','HEAD'].includes(req.method)){
       if(!checkOrigin(req,origin))fail(403,'forbidden');
-      if(!path.endsWith('/receipt')&&!req.headers['content-type']?.startsWith('application/json'))fail(403,'forbidden');
+      if(!path.endsWith('/receipt')&&path!=='/api/customer/label-image'&&!req.headers['content-type']?.startsWith('application/json'))fail(403,'forbidden');
       if(!await storage.attempt('commerce:'+path+':'+(customer?.id||req.headers['x-real-ip']||req.socket.remoteAddress),60,900))fail(429,'too_many_attempts');
     }
     if(path==='/api/admin/commerce/settings'){
@@ -106,7 +111,22 @@ export function createCommerce(storage,adminAuth,options={}) {
       reply(res,200,(await pool.query('SELECT '+paymentFields+',c.phone,c.full_name FROM payments p JOIN customers c ON c.id=p.customer_id WHERE ($1=\'\' OR p.status=$1) ORDER BY p.created_at DESC LIMIT 500',[status])).rows);return true;
     }
     if(path==='/api/admin/commerce/orders'&&req.method==='GET'){
-      reply(res,200,(await pool.query(`SELECT o.id,o.customer_name,o.customer_phone,o.variant_interest,o.total_amount,o.currency,o.fulfillment_status,o.tracking_number,o.created_at,CASE WHEN EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='paid') THEN 'paid' WHEN EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='review') THEN 'review' ELSE 'unpaid' END AS payment_status FROM orders o ORDER BY o.created_at DESC LIMIT 500`)).rows);return true;
+      reply(res,200,(await pool.query(`SELECT o.id,o.customer_name,o.customer_phone,o.variant_interest,o.total_amount,o.currency,o.fulfillment_status,o.tracking_number,o.created_at,o.customization->>'label' AS custom_label,o.customization->>'labelImageKey' AS custom_label_image_key,CASE WHEN EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='paid') THEN 'paid' WHEN EXISTS(SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status='review') THEN 'review' ELSE 'unpaid' END AS payment_status FROM orders o ORDER BY o.created_at DESC LIMIT 500`)).rows);return true;
+    }
+    if(path==='/api/customer/label-image'&&req.method==='POST'){
+      const bytes=await readBuffer(req,5*1024*1024),format=imageFormat(bytes,req.headers['content-type']);
+      if(format.type==='image/gif')fail(400,'invalid_label_image');
+      const key='label-images/'+customer.id+'/'+randomUUID()+'.'+format.extension;
+      await storage.minio.putObject(storage.bucket,key,bytes,bytes.length,{'Content-Type':format.type,'Cache-Control':'private, no-store'});
+      reply(res,201,{key});return true;
+    }
+    const labelImageRoute=/^\/api\/admin\/commerce\/orders\/([^/]+)\/label-image$/.exec(path);
+    if(labelImageRoute&&req.method==='GET'){
+      const id=decodeURIComponent(labelImageRoute[1]);
+      const row=(await pool.query("SELECT customization->>'labelImageKey' AS key FROM orders WHERE id=$1",[id])).rows[0];
+      if(!row?.key)fail(404,'label_image_not_found');
+      const stat=await storage.minio.statObject(storage.bucket,row.key),stream=await storage.minio.getObject(storage.bucket,row.key);
+      res.writeHead(200,{'Content-Type':stat.metaData['content-type']||'application/octet-stream','Content-Length':stat.size,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Disposition':'inline'});await pipeline(stream,res);return true;
     }
     if(path==='/api/customer/orders'&&req.method==='GET'){
       const rows=(await pool.query('SELECT id,fulfillment_status,tracking_number FROM orders WHERE customer_id=$1 ORDER BY created_at DESC LIMIT 500',[customer.id])).rows;
