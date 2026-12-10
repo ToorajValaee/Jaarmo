@@ -1218,7 +1218,7 @@ export const EasyJarCustomizer: React.FC<EasyJarCustomizerProps> = ({
       <AccountFooter/>
       {/* CHECKOUT MODAL */}
       {isCheckoutOpen && (
-        <CheckoutFlow key={submissionId} draft={checkoutDraft()} onClose={()=>{setIsCheckoutOpen(false);setSubmissionId(`JM-${crypto.randomUUID()}`);}} onOrderSaved={saved=>{onOrderSaved?.(saved);}}/>
+        <CheckoutFlow key={submissionId} draft={checkoutDraft()} initialLabelImage={labelImageFile} onClose={()=>{setIsCheckoutOpen(false);setSubmissionId(`JM-${crypto.randomUUID()}`);}} onOrderSaved={saved=>{onOrderSaved?.(saved);}}/>
       )}
     </div>
   );
