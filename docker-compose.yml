@@ -1,27 +1,18 @@
 services:
-  web:
+  jaarmo:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: jaarmo-app
     restart: unless-stopped
     ports:
-      - "3000:80"
-    environment:
-      - NODE_ENV=production
-    depends_on:
-      auth:
-        condition: service_healthy
-  auth:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
-    restart: unless-stopped
+      - "3000:3001"
     environment:
       ADMIN_USERNAME: ${ADMIN_USERNAME:?Set ADMIN_USERNAME for first initialization}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD for first initialization}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PORT: 3001
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
       REDIS_URL: ${REDIS_URL:?Set REDIS_URL}
       REDIS_PREFIX: ${REDIS_PREFIX:-jaarmo:}

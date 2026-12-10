@@ -1,20 +1,26 @@
 # Installed as /root/jaarmo.ir/docker-compose.yml on the existing VPS.
 services:
-  saideasadi:
+  jaarmo:
     image: jaarmo:latest
     build:
       context: /opt/services/jaarmo
+      dockerfile: Dockerfile
     container_name: jaarmo
     restart: unless-stopped
+    env_file: .env.production
+    environment:
+      PORT: '3001'
+      PUBLIC_ORIGIN: https://jaarmo.ir
+      COOKIE_SECURE: 'true'
+      LEGACY_AUTH_DB: /legacy/auth.sqlite
+    volumes:
+      - auth-data:/legacy:ro
     healthcheck:
-      test: [CMD-SHELL, 'wget -q --spider http://127.0.0.1:80/ || exit 1']
-      interval: 10s
-      timeout: 3s
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
       retries: 3
-      start_period: 5s
-    depends_on:
-      auth:
-        condition: service_healthy
+      start_period: 10s
     networks:
       default: {}
       traefik-public:
@@ -22,30 +28,13 @@ services:
     labels:
       traefik.enable: 'true'
       traefik.docker.network: traefik-public
-      traefik.http.services.jaarmo-ir-0.loadbalancer.server.port: '80'
+      traefik.http.services.jaarmo-ir-0.loadbalancer.server.port: '3001'
       traefik.http.services.jaarmo-ir-0.loadbalancer.server.scheme: http
       traefik.http.routers.jaarmo-ir-0.rule: Host(`jaarmo.ir`)
       traefik.http.routers.jaarmo-ir-0.service: jaarmo-ir-0
       traefik.http.routers.jaarmo-ir-0.entrypoints: websecure
       traefik.http.routers.jaarmo-ir-0.tls: 'true'
       traefik.http.routers.jaarmo-ir-0.tls.options: default
-  auth:
-    image: jaarmo-auth:latest
-    build:
-      context: /opt/services/jaarmo
-      dockerfile: server/Dockerfile
-    restart: unless-stopped
-    env_file: .env.production
-    environment:
-      PUBLIC_ORIGIN: https://jaarmo.ir
-      COOKIE_SECURE: 'true'
-    labels:
-      traefik.enable: 'false'
-    networks:
-      - default
-      - traefik-public
-    volumes:
-      - auth-data:/legacy:ro
 volumes:
   auth-data:
 networks:

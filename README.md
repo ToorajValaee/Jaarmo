@@ -4,7 +4,7 @@ React / Vite storefront and admin catalog.
 
 ## Development
 
-Use Node.js 22 or newer. Run npm ci and npm ci --prefix server, configure the backend connections below, then run npm run start:auth alongside npm run dev.
+Use Node.js 22 or newer. Run npm ci and npm ci --prefix server, configure the backend connections below, then run `npm run start:auth` and `npm run dev` in separate development terminals. The production Docker deployment runs the API and built storefront together in one Jaarmo container.
 Run npm run lint, npm test, and npm run build to validate changes.
 
 ## Admin authentication
@@ -15,7 +15,9 @@ Copy `.env.example` to `.env.production`, configure PostgreSQL, Redis and MinIO 
 
 After signing in, use **Account credentials** in the Admin header to change the username and password. Enter the current password and a new password of at least 12 characters. Changes take effect immediately, invalidate other sessions, and survive container restarts. Editing bootstrap environment variables does not overwrite an existing account.
 
-For local development, supply the backend environment variables (for example, `node --env-file=.env.production server/index.mjs`) and use `COOKIE_SECURE=false`. Vite proxies `/api` to port 3001. In production, use `COOKIE_SECURE=true` and set `PUBLIC_ORIGIN` to the HTTPS site origin. Keep the API on internal Docker networks without a published port. The compose file expects existing, reachable PostgreSQL, Redis and MinIO services and a pre-created private bucket.
+For local development, supply the backend environment variables (for example, `node --env-file=.env.production server/index.mjs`) and use `COOKIE_SECURE=false`. Vite proxies `/api` to port 3001. The production container serves both the built storefront and API on port 3001; Traefik routes to that single container. The compose file expects existing, reachable PostgreSQL, Redis and MinIO services and a pre-created private bucket.
+
+Application logs are JSON lines. Each request logs its ID, method, path (without query parameters), status and duration; failures add a safe error code and, for provider calls, provider, stage, upstream HTTP status/code or network cause. No request bodies, payment details, credentials, authorization headers or tokens are logged. Match an API response's `X-Request-Id` (also included in server error JSON) with `docker logs -f jaarmo` to investigate it. For example, a Digipay OAuth rejection is logged as provider `digipay`, stage `oauth_token`, with the upstream status.
 
 ## Shared storage
 
@@ -57,7 +59,7 @@ MinIO stores uploaded images in a private dedicated bucket. Uploads require an a
 
 The only ongoing browser-local setting is the visitor's selected language. After signing in on a browser with old records, click **Import browser records** to merge them into PostgreSQL and move embedded images into MinIO. Imports preserve existing shared records and retain the original local data as a backup. They are idempotent per browser; historic order prices are preserved. Records in other browsers must be imported from those browsers.
 
-On the existing VPS, deploy/docker-compose.vps.yml is installed at /root/jaarmo.ir/docker-compose.yml. It reuses the existing Traefik network and PostgreSQL/Redis/MinIO containers. The provisioning script creates a dedicated database owner and private bucket/account without reconfiguring those shared services. Back up the Jaarmo PostgreSQL database, MinIO bucket, and protected runtime env file together. Redis sessions are disposable; losing them signs users out but does not lose business data.
+On the existing VPS, deploy/docker-compose.vps.yml is installed at /root/jaarmo.ir/docker-compose.yml. It runs one Jaarmo container and reuses the existing Traefik network and PostgreSQL/Redis/MinIO containers. The provisioning script creates a dedicated database owner and private bucket/account without reconfiguring those shared services. Back up the Jaarmo PostgreSQL database, MinIO bucket, and protected runtime env file together. Redis sessions are disposable; losing them signs users out but does not lose business data.
 
 Integration tests run in random temporary PostgreSQL schemas and Redis namespaces and clean up their own MinIO objects. Run them from the API image with the VPS connection env and network: node --test server/tests/integration.test.mjs. They cover real PostgreSQL writes and conflicts, SQLite account migration, Redis sessions and revocation, MinIO upload/retrieval, browser import, persistence, and server-side prices.
 
